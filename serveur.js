@@ -20,7 +20,7 @@ fichiers.set("/", fichiers.get("/index.html"));
 const http = createServer((req, res) => {
   const f = fichiers.get(req.url.split("?")[0]);
   if (!f || (req.method !== "GET" && req.method !== "HEAD")) return res.writeHead(f ? 405 : 404).end();
-  const h = { "content-type": f.type, etag: f.etag, "cache-control": "no-cache", vary: "accept-encoding" };   // toujours vérifié, jamais renvoyé pour rien
+  const h = { "content-type": f.type, "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", etag: f.etag, "cache-control": "no-cache", vary: "accept-encoding" };   // toujours vérifié, jamais renvoyé pour rien
   if (req.headers["if-none-match"]?.includes(f.etag)) return res.writeHead(304, h).end();
   const gz = f.gz && /\bgzip\b/.test(req.headers["accept-encoding"] ?? ""), corps = gz ? f.gz : f.corps;
   if (gz) h["content-encoding"] = "gzip";
@@ -29,28 +29,44 @@ const http = createServer((req, res) => {
 
 // ---------- Salles
 const VAGUES = { vallon: 15, terrasses: 15, dunes: 20, marais: 20, citadelle: 20, col: 20, tombes: 20, volcan: 25, cristal: 25, siege: 30 };
-const SALLES = 200, PLACES = 16;
+// Une seule personne ne doit pas pouvoir prendre toute la place : le hub donne à chaque foyer une adresse masquée, et on compte par adresse.
+const SALLES = 200, PLACES = 16, SALLES_ADRESSE = 12, LIGNES = 1200, LIGNES_ADRESSE = 48, RETARD = 256 * 1024;
 const DUREE = {
-  vague: +process.env.MIN_VAGUE || 8_000,        // aucune vague ne peut être repoussée plus vite, même en x3
+  vague: +process.env.MIN_VAGUE || 12_000,       // aucune vague ne peut être repoussée plus vite, même en x3
   inactif: +process.env.INACTIF || 180_000,      // connecté mais ne fait rien : on ne l'attend plus pour classer
   absent: +process.env.ABSENT || 90_000,         // page fermée : pareil
+  muet: +process.env.MUET || 10_000,             // connecté sans dire qui il est : on raccroche
   menage: 16 * 60_000,                           // le hub garde les places un quart d'heure
 };
 const salles = new Map();
 const entre = (v, a, b) => Number.isInteger(v) && v >= a && v <= b;
 
-function ouvrir(nom, m) {
+const vide = (s) => ![...s.joueurs.values()].some((j) => j.ws);
+/** Plus de place ? On libère la salle vide la plus ancienne. Sans salle vide, on refuse. */
+function liberer(l) {
+  const s = l.filter(vide).sort((a, b) => a.vide - b.vide)[0]; if (!s) return false;
+  clearTimeout(s.prevu); salles.delete(s.nom); return true;
+}
+function place(adresse) {
+  const siennes = [...salles.values()].filter((s) => s.adresse === adresse);
+  return (siennes.length < SALLES_ADRESSE || liberer(siennes)) && (salles.size < SALLES || liberer([...salles.values()]));
+}
+function ouvrir(nom, m, adresse) {
   const carte = Object.hasOwn(VAGUES, m.carte) ? m.carte : "vallon", h = createHash("sha256").update(nom).digest().readUInt32BE(0);
-  const s = { nom, carte, difficulte: entre(+m.difficulte, 0, 3) ? +m.difficulte : 1, vagues: entre(+m.vagues, 1, 30) ? Math.min(+m.vagues, VAGUES[carte]) : VAGUES[carte], horde: entre(+m.horde, 1, 99) ? +m.horde : 100 + (h % 99_900), joueurs: new Map(), fini: false, prevu: null, vide: Date.now() };
+  const s = { nom, adresse, carte, difficulte: entre(+m.difficulte, 0, 3) ? +m.difficulte : 1, vagues: entre(+m.vagues, 1, 30) ? Math.min(+m.vagues, VAGUES[carte]) : VAGUES[carte], horde: entre(+m.horde, 1, 99) ? +m.horde : 100 + (h % 99_900), joueurs: new Map(), fini: false, prevu: null, vide: Date.now() };
   salles.set(nom, s); return s;
 }
 // 100 points par vague repoussée. À la fin s'ajoute ce qui départage : les PV gardés, ou la part de la dernière horde abattue.
 const points = (s, j) => j.vagues * 100 + (j.vagues >= s.vagues ? j.pv : Math.min(99, j.part));
 const arrive = (j) => j.phase === "tombe" || j.phase === "gagne";
 const vue = (s) => ({ t: "etat", fini: s.fini, joueurs: [...s.joueurs.values()].map((j) => ({ id: j.id, nom: j.nom, couleur: j.couleur, vagues: j.vagues, pv: j.pv, part: j.part, phase: j.phase, points: points(s, j), la: !!j.ws })).sort((a, b) => b.points - a.points) });
-const dire = (ws, m) => ws?.readyState === 1 && ws.send(JSON.stringify(m));
+function dire(ws, m) {
+  if (ws?.readyState !== 1) return;
+  if (ws.bufferedAmount > RETARD) return ws.terminate();   // il ne lit plus : ne pas garder ses messages en mémoire
+  ws.send(typeof m === "string" ? m : JSON.stringify(m));
+}
 function raconter(s, vite) {   // plusieurs changements d'affilée ne partent qu'une fois
-  const partir = () => { clearTimeout(s.prevu); s.prevu = null; const m = vue(s); for (const j of s.joueurs.values()) dire(j.ws, m); };
+  const partir = () => { clearTimeout(s.prevu); s.prevu = null; const m = JSON.stringify(vue(s)); for (const j of s.joueurs.values()) dire(j.ws, m); };
   if (vite) partir(); else s.prevu ??= setTimeout(partir, 400);
 }
 function battre(t = Date.now()) {
@@ -71,32 +87,43 @@ function avancer(s, j, m, t = Date.now()) {
   if (m.vagues > j.vagues && m.vagues * DUREE.vague > t - j.debut) return;      // trop rapide pour être vrai
   const phase = m.vagues >= s.vagues ? "gagne" : m.tombe ? "tombe" : m.bat ? "bat" : "prepare", gestes = entre(m.gestes, 0, 1e9) ? m.gestes : j.gestes;
   if (gestes !== j.gestes || m.vagues !== j.vagues || m.part !== j.part) j.vu = t;
-  const neuf = phase !== j.phase || m.vagues !== j.vagues, change = neuf || m.pv !== j.pv || m.part !== j.part;
+  const change = phase !== j.phase || m.vagues !== j.vagues || m.pv !== j.pv || m.part !== j.part;
   Object.assign(j, { vagues: m.vagues, pv: m.tombe ? 0 : m.pv, part: phase === "bat" || phase === "tombe" ? m.part : 0, phase, gestes });
-  if (change) raconter(s, neuf);
+  if (change) raconter(s);
 }
 
-const wss = new WebSocketServer({ server: http, maxPayload: 2048 });
-wss.on("connection", (ws) => {
-  let s = null, j = null, recus = 0, depuis = 0; ws.vivant = true; ws.on("pong", () => (ws.vivant = true)); ws.on("error", () => ws.terminate());
+const wss = new WebSocketServer({ noServer: true, maxPayload: 2048, perMessageDeflate: false }), lignes = new Map();
+http.on("upgrade", (req, prise, tete) => {
+  prise.on("error", () => prise.destroy());
+  const adresse = String(req.headers["x-forwarded-for"] ?? req.socket.remoteAddress ?? "").slice(0, 60), non = (code) => prise.end(`HTTP/1.1 ${code}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
+  if (req.url.split("?")[0] !== "/ws") return non("404 Not Found");
+  if (wss.clients.size >= LIGNES || (lignes.get(adresse) ?? 0) >= LIGNES_ADRESSE) return non("503 Service Unavailable");
+  wss.handleUpgrade(req, prise, tete, (ws) => {
+    lignes.set(adresse, (lignes.get(adresse) ?? 0) + 1);
+    ws.on("close", () => { const n = lignes.get(adresse) - 1; if (n > 0) lignes.set(adresse, n); else lignes.delete(adresse); });
+    accueillir(ws, adresse);
+  });
+});
+function accueillir(ws, adresse) {
+  let s = null, j = null, recus = 0, depuis = 0; const muet = setTimeout(() => ws.terminate(), DUREE.muet); ws.vivant = true; ws.on("pong", () => (ws.vivant = true)); ws.on("error", () => ws.terminate());
   ws.on("message", (brut) => {
-    const t = Date.now(); if (t - depuis > 1000) { depuis = t; recus = 0; } if (++recus > 20) return;
+    const t = Date.now(); if (t - depuis > 1000) { depuis = t; recus = 0; } if (++recus > 20) { if (recus > 400) ws.terminate(); return; }
     let m; try { m = JSON.parse(brut); } catch { return; }
     if (!m || typeof m !== "object" || Object.values(m).some((v) => v && typeof v === "object")) return;
     if (m.t === "etat" && j?.ws === ws) return avancer(s, j, m, t);
     if (m.t !== "entrer" || s) return;
     const nom = String(m.salle ?? "").slice(0, 60), id = String(m.id ?? "").slice(0, 40), cle = String(m.cle ?? "").slice(0, 60);
-    if (!nom || !id || !cle || (!salles.has(nom) && salles.size >= SALLES)) return;
-    const salle = salles.get(nom) ?? ouvrir(nom, m), deja = salle.joueurs.get(id);
+    if (!nom || !id || !cle || (!salles.has(nom) && !place(adresse))) return ws.close(4003);
+    const salle = salles.get(nom) ?? ouvrir(nom, m, adresse), deja = salle.joueurs.get(id);
     // Tout le salon connaît l'identifiant : c'est la clé, connue de lui seul, qui rend sa place à quelqu'un.
     if (deja ? deja.cle !== cle : salle.fini || salle.joueurs.size >= PLACES) return ws.close(4001);
-    s = salle; j = deja ?? { id, cle, nom: String(m.nom ?? "Joueur").slice(0, 16), couleur: /^#[0-9a-f]{6}$/i.test(m.couleur) ? m.couleur : "#888888", vagues: 0, pv: 100, part: 0, phase: "prepare", gestes: 0, debut: t, vu: t, parti: 0, ws: null };
+    clearTimeout(muet); s = salle; j = deja ?? { id, cle, nom: String(m.nom ?? "Joueur").slice(0, 16), couleur: /^#[0-9a-f]{6}$/i.test(m.couleur) ? m.couleur : "#888888", vagues: 0, pv: 100, part: 0, phase: "prepare", gestes: 0, debut: t, vu: t, parti: 0, ws: null };
     const vieux = j.ws; j.ws = ws; j.vu = t; s.joueurs.set(id, j); vieux?.close(4002);
     dire(ws, { t: "place", carte: s.carte, difficulte: s.difficulte, vagues: s.vagues, horde: s.horde, fini: s.fini, moi: { vagues: j.vagues, pv: j.pv, phase: j.phase } });
     raconter(s, true);
   });
-  ws.on("close", () => { if (j?.ws !== ws) return; j.ws = null; j.parti = Date.now(); raconter(s); });
-});
+  ws.on("close", () => { clearTimeout(muet); if (j?.ws !== ws) return; j.ws = null; j.parti = Date.now(); raconter(s); });
+}
 // Un réseau coupé sans prévenir ne doit pas laisser quelqu'un « connecté » pour toujours.
 setInterval(() => { for (const ws of wss.clients) { if (!ws.vivant) { ws.terminate(); continue; } ws.vivant = false; ws.ping(); } }, 20_000).unref();
 

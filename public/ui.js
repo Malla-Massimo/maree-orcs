@@ -421,7 +421,7 @@ function frame(now) {
   if (hb % 30 === 0) ui.paths = sim.state === 'build' && sim.H.info > 1 ? findPaths() : null;
   if (++hb % 6 === 0) { hud(); panel(); hoverMob(rd * 6); } if (hb % 8 === 0) { miniDraw(); dial(); }
 }
-window.__orcs = { get sim() { return sim; }, get R() { return R; }, cam, fresh, startWave, close, cards, take, toWorld, clamp: clampCam, codex };
+if (!SALON || /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.__orcs = { get sim() { return sim; }, get R() { return R; }, cam, fresh, startWave, close, cards, take, toWorld, clamp: clampCam, codex };
 if (SALON) SALON.brancher({ get sim() { return sim; }, get started() { return started; }, open, toast, help, audio, niveau: id => LEVELS.find(l => l.id === id), load: (id, h, hd, then) => { store.set('partie', store.get('partie', 0) + 1); load(LEVELS.findIndex(l => l.id === id), h, then, hd); } });
 const oops = e => { console.error(e); open('end', '<h1>Impossible de lancer le jeu</h1><p></p>'); $('dlg').querySelector('p').textContent = /^image /.test(e.message) ? 'Une image n’a pas pu être chargée. Recharge la page pour réessayer.' : 'Ce navigateur ne propose pas WebGL2. Essaie une version récente de Chrome, Edge, Firefox ou Safari.'; };
 (async () => {

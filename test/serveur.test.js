@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { WebSocket } from "ws";
 const PORT = 18000 + (process.pid % 1000), ici = `127.0.0.1:${PORT}`, pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
-const p = spawn(process.execPath, ["serveur.js"], { env: { ...process.env, PORT, MIN_VAGUE: "100", ABSENT: "1500", INACTIF: "60000" }, stdio: ["ignore", "pipe", "inherit"] });
+const p = spawn(process.execPath, ["serveur.js"], { env: { ...process.env, PORT, MIN_VAGUE: "100", ABSENT: "1500", INACTIF: "60000", MUET: "1000" }, stdio: ["ignore", "pipe", "inherit"] });
 await new Promise((ok) => p.stdout.once("data", ok)); test.after(() => p.kill());
 async function client(salle, id, plus = {}) {
   const ws = new WebSocket(`ws://${ici}/ws`), c = { ws, recus: [], code: 0 }; ws.on("message", (b) => { const m = JSON.parse(b); c[m.t] = m; c.recus.push(m); }); ws.on("close", (k) => (c.code = k));
@@ -38,4 +38,12 @@ test("messages de travers et vagues impossibles : ignorés", async () => {
   const a = await client("p6", "a"); for (const m of ["{", "null", "[]", "3", '{"t":"etat"}', '{"t":{"a":1}}', JSON.stringify(bat(1e9)), JSON.stringify(bat(-1)), JSON.stringify(bat(1.5)), JSON.stringify(bat("1")), JSON.stringify(bat(0, { pv: 5000 }))]) a.dire(m);
   await pause(80); assert.equal(a.etat.joueurs[0].points, 0); const b = await client("p6", "b"); b.dire(bat(5)); await pause(80); assert.equal(b.etat.joueurs.find((j) => j.id === "b").vagues, 0);
   a.dire("x".repeat(5000)); await pause(80); assert.equal(a.code, 1009); assert.equal((await fetch(`http://${ici}/`)).status, 200);
+});
+test("une seule adresse ne peut pas prendre toutes les salles ni toutes les connexions", async () => {
+  const ouvre = (ip, chemin = "/ws") => new Promise((ok) => { const ws = new WebSocket(`ws://${ici}${chemin}`, { headers: { "x-forwarded-for": ip } }); ws.on("error", () => ok(null)); ws.on("open", () => ok(ws)); ws.on("close", (c) => (ws.code = c)); });
+  assert.equal(await ouvre("10.0.0.1", "/ailleurs"), null);
+  const l = []; for (let k = 0; k < 60; k++) l.push(await ouvre("10.0.0.1")); assert.equal(l.filter(Boolean).length, 48);
+  l.slice(0, 20).forEach((ws, k) => ws.send(JSON.stringify({ t: "entrer", salle: `s${k}`, id: "x", cle: "x" }))); await pause(200); assert.equal(l.slice(0, 20).filter((ws) => ws.code === 4003).length, 8);
+  l[0].close(); await pause(100); const encore = await ouvre("10.0.0.1"); let place = false; encore.on("message", () => (place = true)); encore.send(JSON.stringify({ t: "entrer", salle: "neuve", id: "x", cle: "x" })); await pause(150); assert.equal(place, true);   // sa salle vide est libérée
+  await pause(1200); assert.equal(l.slice(20, 48).filter((ws) => ws.readyState === 1).length, 0);   // muettes : raccrochées
 });
