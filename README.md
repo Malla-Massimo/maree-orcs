@@ -14,7 +14,7 @@ npm start      # http://localhost:8080 : le jeu en solo, sans salon
 npm test       # le serveur : salles, places, classement
 ```
 
-Pour l'essayer dans le hub sans Docker, depuis le dossier du hub : `npm run essayer -- ../maree-dorcs http://localhost:3000` (jeu lancé avec `PORT=3000 npm start`).
+Pour l'essayer dans le hub sans Docker, depuis le dossier du hub : `npm run essayer -- ../maree-orcs http://localhost:3000` (jeu lancé avec `PORT=3000 npm start`).
 
 ## Comment c'est rangé
 
