@@ -2,7 +2,6 @@
 'use strict';
 {
 const $ = id => document.getElementById(id), fr = v => Math.floor(v).toLocaleString('fr-FR'), dec = v => (v >= 100 ? Math.round(v) : Math.round(v * 10) / 10).toLocaleString('fr-FR');
-const SALON = window.Salon || null;   // dans le hub : partie commune, voir salon.js
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('orcs.' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('orcs.' + k, JSON.stringify(v)); } catch { } }, del(k) { try { localStorage.removeItem('orcs.' + k); } catch { } } };
 
 let sim = null, R = null, speed = 1, paused = false, modal = null, buy = false, wallK = null, wallA = null, arme = 'canon', vise = null, mouse = null, won = false, level = store.get('level', 0);
@@ -200,7 +199,7 @@ function cards(t, why, list, again) {
 }
 function take(i) {
   if (!deal) return; const { t, why, list } = deal, raw = !t.sty, c = sim.choose(t, why, i); if (!c) return snd('no'); if (raw) usedStyle(t.sty); deal = null; let news = false; if (c.fam !== 'stat' && c.el) learn(c.el); if (c.mix) news = learn(c.mix.to);
-  store.set('seen3', [...seen].slice(SALON ? -3000 : -6000)); close(); snd(c.mix ? 'win' : 'up'); toast(c.mix ? `${ESS[c.mix.to].nm} !${news ? ' Nouveau combo' : ''}` : c.name); if (!list) { ui.sel = t; show(t); } panel(true); autosave(); if (chain) nextChain(); else if (why === 'or' && sim.can(t, 'or')) cards(t, 'or', list, true);   // tant qu'il y a de l'or, la main suivante s'ouvre
+  store.set('seen3', [...seen].slice(-3000)); close(); snd(c.mix ? 'win' : 'up'); toast(c.mix ? `${ESS[c.mix.to].nm} !${news ? ' Nouveau combo' : ''}` : c.name); if (!list) { ui.sel = t; show(t); } panel(true); autosave(); if (chain) nextChain(); else if (why === 'or' && sim.can(t, 'or')) cards(t, 'or', list, true);   // tant qu'il y a de l'or, la main suivante s'ouvre
 }
 
 // ---------- Fenêtres ----------
@@ -216,11 +215,10 @@ function lazyThumbs() {   // une vignette par image, pour garder la page fluide
 let hard = store.get('hard', 1);
 const bests = () => { const b = store.get('best4', null); if (b) return b; const o = store.get('best3', {}), n = {}; for (const k in o) n[k] = [o[k], 0, 0, 0]; store.set('best4', n); return n; };
 function gameMenu() {
-  open('info', `<h1>${sim.L.name}</h1><p>Difficulté ${sim.H.nm.toLowerCase()}, vague ${Math.max(1, sim.wave)} sur ${sim.winWave}, horde n° ${sim.horde}. La partie est en pause.</p><div class="men"><button class="big" id="ok">Reprendre</button>${SALON ? '' : '<button class="big alt" id="maps">Changer de carte ou de difficulté</button><button class="big alt" id="again">Recommencer : mêmes vagues</button><button class="big alt" id="other">Recommencer : autre horde</button>'}<button class="big alt" id="mhelp">Aide</button><button class="big alt" id="mcodex">Carnet</button></div>`);
-  $('ok').onclick = close; if (!SALON) { $('maps').onclick = () => { autosave(); leave(); }; $('again').onclick = () => fresh(level, sim.hard); $('other').onclick = () => newHorde(level, sim.hard); } $('mhelp').onclick = help; $('mcodex').onclick = grimoire;
+  open('info', `<h1>${sim.L.name}</h1><p>Difficulté ${sim.H.nm.toLowerCase()}, vague ${Math.max(1, sim.wave)} sur ${sim.winWave}, horde n° ${sim.horde}. La partie est en pause.</p><div class="men"><button class="big" id="ok">Reprendre</button><button class="big alt" id="maps">Changer de carte ou de difficulté</button><button class="big alt" id="again">Recommencer : mêmes vagues</button><button class="big alt" id="other">Recommencer : autre horde</button><button class="big alt" id="mhelp">Aide</button><button class="big alt" id="mcodex">Carnet</button></div>`);
+  $('ok').onclick = close; $('maps').onclick = () => { autosave(); leave(); }; $('again').onclick = () => fresh(level, sim.hard); $('other').onclick = () => newHorde(level, sim.hard); $('mhelp').onclick = help; $('mcodex').onclick = grimoire;
 }
 function title() {
-  if (SALON) return SALON.titre();
   const sv = store.get('save3', null), best = bests(), L = sv && LEVELS.find(l => l.id === sv.sim.level);
   open('title', `<h1>Marée d'orcs</h1><p>Pose tes tours, fais-les évoluer, et marie leurs pouvoirs : l’huile prend feu, la glace fond, l’eau conduit la foudre. Choisis une difficulté, puis une carte.</p>
   <div id="hard">${HARD.map((h, i) => `<button class="hd${i === hard ? ' on' : ''}" data-h="${i}" style="--c:${h.c}"><b>${h.nm}</b>${h.tx}</button>`).join('')}</div>
@@ -282,7 +280,7 @@ function help() {
   <h3 style="margin-top:12px">Les canons</h3><p>Pose-les sur les îlots, au milieu du chemin des monstres. Les bords de la carte, les abords des portes et le bassin devant chaque grotte ne sont pas constructibles : la horde a toujours le temps de se répandre avant tes premiers tirs.</p>
   <h3 style="margin-top:12px">Les cartes à goulots</h3><p>Le nombre de tourelles est limité, alors chaque place compte. Tu choisis l’arme avant de la poser sur la roche : ${AK.map(k => `<b>${ARMES[k].nm}</b> : ${ARMES[k].tx.charAt(0).toLowerCase() + ARMES[k].tx.slice(1)}`).join(' ')} Un laser et un lance-flammes ne visent pas : tu choisis leur direction, et tu peux la changer entre deux vagues. Devant les grottes, la horde est à l’abri : attends-la plus loin.</p>
   <h3 style="margin-top:12px">Au sol, en l’air, sous terre</h3><p>Toute la horde suit les mêmes chemins entre les îlots. Les volants passent au-dessus de la foule et ignorent les flaques au sol. Les fouisseurs passent dessous : tant qu’ils sont enterrés, seuls les explosions, les flaques et les effets leur font vraiment mal.</p>
-  <h3 style="margin-top:12px">Ce que tu sais avant la vague</h3><p>En facile, tout : quantités par grotte et trajets. En normal, les grottes et les quantités ; passe la souris dessus pour le détail. En difficile et en cauchemar, rien. Mais sur une même carte et une même difficulté, les vagues reviennent à l'identique à chaque essai : apprends-les, anticipe, va plus loin.${SALON ? '' : ' Le menu permet de changer de horde.'}</p>
+  <h3 style="margin-top:12px">Ce que tu sais avant la vague</h3><p>En facile, tout : quantités par grotte et trajets. En normal, les grottes et les quantités ; passe la souris dessus pour le détail. En difficile et en cauchemar, rien. Mais sur une même carte et une même difficulté, les vagues reviennent à l'identique à chaque essai : apprends-les, anticipe, va plus loin. Le menu permet de changer de horde.</p>
   <h3 style="margin-top:12px">La rivière maudite</h3><p>Trace-la d’un point à un autre, en travers d’un passage. L’eau arrête ceux qui marchent, la brume ceux qui volent, le ver ceux qui creusent : toute la horde change de route. Au niveau 2, l’orage foudroie et ralentit. Au niveau 3, le ver géant dévore. Tu en as peu : une de plus aux vagues 10 et 19. Il faut toujours laisser un passage, alors fais-le passer devant tes tours.</p>
   <h3 style="margin-top:12px">La météo</h3><p>${Object.values(WEATHER).map(w => `<b>${w.nm}</b> : ${w.tx.charAt(0).toLowerCase() + w.tx.slice(1)}`).join(' ')} Plus la difficulté est haute, plus elle est fréquente.</p>
   <h3 style="margin-top:12px">Les évolutions</h3><p>Elles se font seulement entre deux vagues, et tu choisis toujours ta carte. Chaque vague repoussée en offre une au canon de ton choix (5 cartes). Un canon qui atteint un palier de victimes en gagne une (4 cartes). Avec des pièces, tu en achètes autant que tu veux tant que tu peux payer (3 cartes à chaque fois). Le prix monte à chaque niveau.</p>
@@ -299,8 +297,8 @@ function grimoire() {
   icons($('gr')); $('ok').onclick = back;
 }
 function record() { const b = bests(), id = sim.L.id, a = b[id] = b[id] || [0, 0, 0, 0]; a[sim.hard] = Math.max(a[sim.hard] || 0, sim.wave); store.set('best4', b); return `${fr(sim.kills)} monstres abattus, ${fr(sim.leaks)} passés. Record en ${sim.H.nm.toLowerCase()} : vague ${a[sim.hard]}.`; }
-function victory() { won = true; if (SALON) { snd('win'); SALON.fin(true); return; } autosave(); snd('win'); open('end', `<h1>Château sauvé !</h1><p>${sim.L.name}, difficulté ${sim.H.nm.toLowerCase()}. ${record()}</p><div class="act"><button class="big" id="ok">Continuer sans fin</button><button class="big alt" id="other">Affronter une autre horde</button><button class="big alt" id="maps">Autre carte</button></div>`); $('ok').onclick = close; $('other').onclick = () => newHorde(level, sim.hard); $('maps').onclick = leave; }
-function defeat() { if (SALON) { record(); SALON.fin(false); return; } store.del('save3'); open('end', `<h1>Le château est tombé</h1><p>${sim.L.name}, vague ${sim.wave} : ${sim.cur.name.toLowerCase()}. ${record()}</p><p>La horde n° ${sim.horde} revient à l’identique : mêmes grottes, mêmes monstres, même météo. Retiens ce qui t’a eu.</p><div class="act"><button class="big" id="again">Réessayer la même horde</button><button class="big alt" id="other">Autre horde</button><button class="big alt" id="maps">Autre carte</button></div>`); $('again').onclick = () => fresh(level, sim.hard); $('other').onclick = () => newHorde(level, sim.hard); $('maps').onclick = leave; }
+function victory() { won = true; autosave(); snd('win'); open('end', `<h1>Château sauvé !</h1><p>${sim.L.name}, difficulté ${sim.H.nm.toLowerCase()}. ${record()}</p><div class="act"><button class="big" id="ok">Continuer sans fin</button><button class="big alt" id="other">Affronter une autre horde</button><button class="big alt" id="maps">Autre carte</button></div>`); $('ok').onclick = close; $('other').onclick = () => newHorde(level, sim.hard); $('maps').onclick = leave; }
+function defeat() { store.del('save3'); open('end', `<h1>Le château est tombé</h1><p>${sim.L.name}, vague ${sim.wave} : ${sim.cur.name.toLowerCase()}. ${record()}</p><p>La horde n° ${sim.horde} revient à l’identique : mêmes grottes, mêmes monstres, même météo. Retiens ce qui t’a eu.</p><div class="act"><button class="big" id="again">Réessayer la même horde</button><button class="big alt" id="other">Autre horde</button><button class="big alt" id="maps">Autre carte</button></div>`); $('again').onclick = () => fresh(level, sim.hard); $('other').onclick = () => newHorde(level, sim.hard); $('maps').onclick = leave; }
 let toastT = 0; function toast(m, sub) { $('toast').textContent = m; if (sub) { const s = document.createElement('small'); s.textContent = sub; $('toast').append(s); } $('toast').style.opacity = 1; clearTimeout(toastT); toastT = setTimeout(() => $('toast').style.opacity = 0, sub ? 4200 : 1600); }
 // Nom de la réaction, affiché à l'endroit où elle se produit
 const floats = [];
@@ -357,7 +355,7 @@ function load(i, h, then, hd) {   // la carte est dessinée après l'affichage d
 function usedStyle(sty) { const h = store.get('styles', {}); h[sty] = [store.get('partie', 1), ((h[sty] || [0, 0])[1] || 0) + 1]; store.set('styles', h); }
 function fresh(i, h = hard) { store.set('partie', store.get('partie', 0) + 1); store.del('save3'); load(i, h); }
 function resume(s) { load(Math.max(0, LEVELS.findIndex(l => l.id === s.sim.level)), s.sim.hard ?? 1, () => { sim.load(s.sim); won = !!s.won; R.forget(); }, s.sim.horde); }
-function autosave() { if (started && sim && sim.state === 'build') SALON ? SALON.garder(sim.save()) : store.set('save3', { sim: sim.save(), won }); }
+function autosave() { if (started && sim && sim.state === 'build') store.set('save3', { sim: sim.save(), won }); }
 function startWave() { if (modal || !sim) return; if (sim.state === 'build' && sim.evo && sim.towers.length) { buy = false; wallK = wallA = vise = null; snd('no'); $('evo').classList.remove('bump'); void $('evo').offsetWidth; $('evo').classList.add('bump'); return toast('Choisis d’abord un canon à faire évoluer'); } if (!sim.startWave()) return; ui.paths = null; noTip(); snd('wave'); { const neuf = sim.cur.fams.filter(f => !met.has(f)); if (neuf.length) { for (const f of neuf) met.add(f); store.set('fams', [...met]); } toast(`Vague ${sim.wave} : ${sim.cur.name}`, neuf.length ? neuf.slice(0, 2).map(f => `${FAMS[f].nm} : ${FAMS[f].tx}`).join(' ') : ''); } buy = false; vise = null; panel(); }
 function audio() { if (!ac) try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch { } if (ac && ac.state === 'suspended') ac.resume(); }
 
@@ -454,8 +452,7 @@ function frame(now) {
   if (hb % 30 === 0) ui.paths = sim.state === 'build' && sim.H.info > 1 ? findPaths() : null;
   if (++hb % 6 === 0) { hud(); panel(); hoverMob(rd * 6); } if (hb % 8 === 0) { miniDraw(); dial(); }
 }
-if (!SALON || /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.__orcs = { get sim() { return sim; }, get R() { return R; }, cam, fresh, startWave, close, cards, take, toWorld, clamp: clampCam, codex };
-if (SALON) SALON.brancher({ get sim() { return sim; }, get started() { return started; }, open, toast, help, audio, niveau: id => LEVELS.find(l => l.id === id), load: (id, h, hd, then) => { store.set('partie', store.get('partie', 0) + 1); load(LEVELS.findIndex(l => l.id === id), h, then, hd); } });
+window.__orcs = { get sim() { return sim; }, get R() { return R; }, cam, fresh, startWave, close, cards, take, toWorld, clamp: clampCam, codex };
 const oops = e => { console.error(e); open('end', '<h1>Impossible de lancer le jeu</h1><p></p>'); $('dlg').querySelector('p').textContent = /^image /.test(e.message) ? 'Une image n’a pas pu être chargée. Recharge la page pour réessayer.' : 'Ce navigateur ne propose pas WebGL2. Essaie une version récente de Chrome, Edge, Firefox ou Safari.'; };
 (async () => {
   open('load', '<h1>Marée d\'orcs</h1><p>Les armées se rassemblent…</p><div class="bar ld"><i></i></div>');
