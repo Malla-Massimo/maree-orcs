@@ -53,8 +53,12 @@ function zoomAt(f, x, y) { const p = toWorld(x, y); cam.z = Math.max(zMin(), Mat
 function startCam() {
   if (MAP.L.cap) { cam.z = zMin(); cam.x = MAP.w / 2; cam.y = MAP.h / 2; clampCam(); return; }   // carte à goulots : toute la carte à l'écran
   cam.z = Math.max(zMin(), Math.min(1, Math.max(VW / 1750, VH / 1150))); const a = MAP.ring ? { x: MAP.cx, y: MAP.cy } : { x: GATES[0].x, y: GATES.reduce((s, g) => s + g.y, 0) / GATES.length }; cam.x = a.x; cam.y = a.y; clampCam(); }
-let fine = 1, slow = 0;   // machine lente : on dessine un peu moins fin plutôt que de saccader, la vue ne bouge pas
-function resize() { const r = stage.getBoundingClientRect(); dpr = Math.min(2, devicePixelRatio || 1) * fine; VW = r.width || 1; VH = r.height || 1; gl.width = Math.round(VW * dpr); gl.height = Math.round(VH * dpr); if (MAP) clampCam(); }
+// Graphismes : 'auto' part de Ultra 4K et descend d'un cran tant que la machine ne suit pas ; un choix fait à la main est respecté
+const GFX = [['auto', 'Auto'], ['ultra', 'Ultra 4K'], ['haute', 'Élevé'], ['moyenne', 'Moyen'], ['legere', 'Léger']], GL_ = ['ultra', 'haute', 'moyenne', 'legere']; let gfx = GFX.some(g => g[0] === store.get('gfx', '')) ? store.get('gfx', 'auto') : 'auto', gfxA = Math.max(0, Math.min(3, store.get('gfxA', 0) | 0));
+const gfxNow = () => gfx === 'auto' ? GL_[gfxA] : gfx, setGfx = k => { gfx = k; store.set('gfx', k); if (k === 'auto') { gfxA = 0; store.set('gfxA', 0); } fine = 1; mt = mp = 0; mc = false; resize(); };
+const gfxRow = () => `<div class="gfx"><b>Graphismes</b>${GFX.map(([k, n]) => `<button class="sm${k === gfx ? ' on' : ''}" data-g="${k}" title="${k === 'auto' ? 'Le plus beau que ta machine tient, en ce moment : ' + GFX.find(g => g[0] === gfxNow())[1] : n}">${n}</button>`).join('')}</div>`, gfxOn = () => $('dlg').querySelectorAll('.gfx .sm').forEach(b => b.onclick = () => { setGfx(b.dataset.g); $('dlg').querySelectorAll('.gfx .sm').forEach(x => x.classList.toggle('on', x === b)); });
+let fine = 1, mt = 0, mn = 0, mp = 0, mc = false;   // machine lente : on dessine un peu moins fin plutôt que de saccader, la vue ne bouge pas
+function resize() { const r = stage.getBoundingClientRect(); const Q = QUAL[gfxNow()], P = devicePixelRatio || 1, full = Q.px / (innerWidth || 1); dpr = (!Q.px ? Math.min(1, P) : Q === QUAL.ultra ? Math.min(2.6, Math.max(P, full)) : Math.min(P, full)) * fine; if (dpr * innerWidth > 4100) dpr = 4100 / innerWidth; if (R) R.qual = gfxNow(); VW = r.width || 1; VH = r.height || 1; gl.width = Math.round(VW * dpr); gl.height = Math.round(VH * dpr); if (MAP) clampCam(); }
 new ResizeObserver(resize).observe(stage);
 
 // ---------- Mini-carte ----------
@@ -215,7 +219,7 @@ function lazyThumbs() {   // une vignette par image, pour garder la page fluide
 let hard = store.get('hard', 1);
 const bests = () => { const b = store.get('best4', null); if (b) return b; const o = store.get('best3', {}), n = {}; for (const k in o) n[k] = [o[k], 0, 0, 0]; store.set('best4', n); return n; };
 function gameMenu() {
-  open('info', `<h1>${sim.L.name}</h1><p>Difficulté ${sim.H.nm.toLowerCase()}, vague ${Math.max(1, sim.wave)} sur ${sim.winWave}, horde n° ${sim.horde}. La partie est en pause.</p><div class="men"><button class="big" id="ok">Reprendre</button><button class="big alt" id="maps">Changer de carte ou de difficulté</button><button class="big alt" id="again">Recommencer : mêmes vagues</button><button class="big alt" id="other">Recommencer : autre horde</button><button class="big alt" id="mhelp">Aide</button><button class="big alt" id="mcodex">Carnet</button></div>`);
+  open('info', `<h1>${sim.L.name}</h1><p>Difficulté ${sim.H.nm.toLowerCase()}, vague ${Math.max(1, sim.wave)} sur ${sim.winWave}, horde n° ${sim.horde}. La partie est en pause.</p><div class="men"><button class="big" id="ok">Reprendre</button><button class="big alt" id="maps">Changer de carte ou de difficulté</button><button class="big alt" id="again">Recommencer : mêmes vagues</button><button class="big alt" id="other">Recommencer : autre horde</button><button class="big alt" id="mhelp">Aide</button><button class="big alt" id="mcodex">Carnet</button></div>${gfxRow()}`); gfxOn();
   $('ok').onclick = close; $('maps').onclick = () => { autosave(); leave(); }; $('again').onclick = () => fresh(level, sim.hard); $('other').onclick = () => newHorde(level, sim.hard); $('mhelp').onclick = help; $('mcodex').onclick = grimoire;
 }
 function title() {
@@ -223,7 +227,7 @@ function title() {
   open('title', `<h1>Marée d'orcs</h1><p>Pose tes tours, fais-les évoluer, et marie leurs pouvoirs : l’huile prend feu, la glace fond, l’eau conduit la foudre. Choisis une difficulté, puis une carte.</p>
   <div id="hard">${HARD.map((h, i) => `<button class="hd${i === hard ? ' on' : ''}" data-h="${i}" style="--c:${h.c}"><b>${h.nm}</b>${h.tx}</button>`).join('')}</div>
   ${[['Goulots d’étranglement', 'Peu de tourelles, cinq armes au choix : lasers, lance-flammes, mortiers. Tout est dans le placement.', 1], ['Grandes marées', 'Autant de tours que tu peux en payer, et des rivières pour guider la horde.', 0]].map(([h, x, c]) => `<h3 class="sec">${h}<small>${x}</small></h3><div class="lvs${c ? ' six' : ''}">${LEVELS.map((l, i) => !l.cap === !c ? `<button class="lv" data-l="${l.id}" data-i="${i}" style="--d:${DCOL[l.diff]}"><div class="im"></div><span><b>${l.name}</b><i class="df" style="font-style:normal" title="${DIFFS[l.diff]}">${'★'.repeat(l.diff)}</i> ${l.waves} vagues${l.cap ? `, ${l.cap} tourelles` : ''}<br><em class="rt" style="font-style:normal"></em><span class="rec" style="padding:0">${HARD.map((h, k) => `<i title="${h.nm} : ${(best[l.id] || [])[k] ? 'vague ' + best[l.id][k] : 'jamais jouée'}" style="--c:${h.c};--w:${Math.min(100, ((best[l.id] || [])[k] || 0) / l.waves * 100)}%"></i>`).join('')}</span></span></button>` : '').join('')}</div>`).join('')}
-  <div class="act">${sv && L ? `<button class="big" id="res">Reprendre : ${L.name}, ${HARD[sv.sim.hard ?? 1].nm.toLowerCase()}, vague ${sv.sim.wave + 1}</button>` : ''}${canFull ? '<button class="big alt" id="tfull">Plein écran</button>' : ''}<button class="big alt" id="tcodex">Carnet</button><button class="big alt" id="thelp">Aide</button></div>`);
+  <div class="act">${sv && L ? `<button class="big" id="res">Reprendre : ${L.name}, ${HARD[sv.sim.hard ?? 1].nm.toLowerCase()}, vague ${sv.sim.wave + 1}</button>` : ''}${canFull ? '<button class="big alt" id="tfull">Plein écran</button>' : ''}<button class="big alt" id="tcodex">Carnet</button><button class="big alt" id="thelp">Aide</button></div>${gfxRow()}`); gfxOn();
   $('dlg').querySelectorAll('.lv').forEach(b => b.onclick = () => { audio(); fresh(+b.dataset.i, hard); });
   const showH = () => { $('dlg').querySelectorAll('.hd').forEach((b, i) => b.classList.toggle('on', i === hard)); $('dlg').querySelectorAll('.lv').forEach(b => { const v = (best[b.dataset.l] || [])[hard], W = LEVELS[+b.dataset.i].waves; b.querySelector('.rt').textContent = v ? v >= W ? 'Château sauvé !' : `Record : vague ${v}` : 'Jamais jouée'; }); }; showH();
   $('dlg').querySelectorAll('.hd').forEach(b => b.onclick = () => { hard = +b.dataset.h; store.set('hard', hard); showH(); });
@@ -437,9 +441,17 @@ function armeGhost(m) {
   g.dir = v ? v.dir : sim.face(x, y); if (S) g.st = S; if (F.kind === 'laser') g.rays = S ? sim.beams({ ...t, dir: g.dir }) : [rayon(MAP, x, y, g.dir, r, F.reb)].filter(Boolean); return g;
 }
 let lt = performance.now(), acc = 0, hb = 0;
+// Mesure la durée moyenne d'une image par tranches d'une seconde et demie (au moins 2 images), et baisse la qualité si ça rame.
+// Si baisser ne change rien autour de 30 images par seconde, c'est l'écran qui est limité (économie d'énergie) : on remonte et on n'y touche plus.
+function cadence(now) {
+  if (document.hidden || hb < 2 || !mt || now - mt > 20000) { mt = now; mn = 0; return; }
+  const d = now - mt; if (++mn < 2 || d < 1500) return; const m = d / mn; mt = now; mn = 0; if (mc || m < 27) return;
+  if (gfx === 'auto' && mp && m < 36 && m > mp * .92 && gfxA > 0) { mc = true; gfxA--; } else if (gfx === 'auto' && gfxA < 3) { mp = m; gfxA = m > 150 ? 3 : gfxA + 1; } else if (gfxNow() === 'legere' && fine > .6) { fine -= .13; resize(); return; } else return;
+  store.set('gfxA', gfxA); resize();
+}
 function frame(now) {
   requestAnimationFrame(frame); const rd = Math.min(.05, Math.max(0, (now - lt) / 1000)); lt = now; if (!sim || !started) return;
-  const run = !modal && !paused; slow = slow * .985 + rd * .015; if (slow > .027 && fine > .6 && hb > 200) { fine -= .13; slow = .01; resize(); }
+  const run = !modal && !paused; cadence(now);
   if (run) {
     acc += rd * speed; const t0 = performance.now(), was = sim.state; while (acc >= DT) { sim.step(); acc -= DT; if (sim.state !== was) break; if (performance.now() - t0 > 14) { acc = 0; break; } }
     if (was === 'wave' && sim.state === 'build') { record(); autosave(); panel(true); if (sim.wave >= sim.winWave && !won) victory(); } if (sim.state === 'over' && modal !== 'end') defeat();
@@ -452,11 +464,11 @@ function frame(now) {
   if (hb % 30 === 0) ui.paths = sim.state === 'build' && sim.H.info > 1 ? findPaths() : null;
   if (++hb % 6 === 0) { hud(); panel(); hoverMob(rd * 6); } if (hb % 8 === 0) { miniDraw(); dial(); }
 }
-window.__orcs = { get sim() { return sim; }, get R() { return R; }, cam, fresh, startWave, close, cards, take, toWorld, clamp: clampCam, codex };
+window.__orcs = { get sim() { return sim; }, get R() { return R; }, cam, fresh, startWave, close, cards, take, toWorld, clamp: clampCam, gfx: setGfx, codex };
 const oops = e => { console.error(e); open('end', '<h1>Impossible de lancer le jeu</h1><p></p>'); $('dlg').querySelector('p').textContent = /^image /.test(e.message) ? 'Une image n’a pas pu être chargée. Recharge la page pour réessayer.' : 'Ce navigateur ne propose pas WebGL2. Essaie une version récente de Chrome, Edge, Firefox ou Safari.'; };
 (async () => {
   open('load', '<h1>Marée d\'orcs</h1><p>Les armées se rassemblent…</p><div class="bar ld"><i></i></div>');
-  try { resize(); await loadAll(['monstres', 'decor', 'grass', 'dirt', 'falaise', 't_base_1'], u => { const b = $('dlg').querySelector('.ld i'); if (b) b.style.width = u * 100 + '%'; }); R = new Renderer(gl); $('dig').prepend(wallIcon(1, 112)); title(); requestAnimationFrame(frame); }
+  try { resize(); await loadAll(['monstres', 'decor', 'grass', 'dirt', 'falaise', 't_base_1', 'nature', 'nature_n'], u => { const b = $('dlg').querySelector('.ld i'); if (b) b.style.width = u * 100 + '%'; }); R = new Renderer(gl); resize(); $('dig').prepend(wallIcon(1, 112)); title(); requestAnimationFrame(frame); }
   catch (e) { oops(e); }
 })();
 }
