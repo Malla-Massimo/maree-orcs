@@ -55,7 +55,7 @@ void main(){ vec2 q=l; float ph=f.x,am=f.y;
     if (!this.A) { this.A = buildAtlas(); this.S = this.A.S; const M = SPR.mobs, uv = n => { const s = M.s[n]; return s && [(s[0] + .5) / M.w, (s[1] + .5) / M.h, (s[0] + s[2] - .5) / M.w, (s[1] + s[3] - .5) / M.h, s[2] / s[3], s[4], s[5]]; };
       // une ligne par famille et par rôle : images, hauteur à l'écran, largeur, ancres
       const H = [25, 25, 31, 38, 60, 37, 122], mk = (n, h) => { const fr = uv(n) ? [uv(n)] : [0, 1, 2, 1].map(i => uv(n + '_' + i)), a = fr[0][4]; return { fr, g: GAIT[n] || (fr.length > 1 ? [0, 0] : [1, 1]), h: h * (a > 1.12 ? Math.pow(1.12 / a, .55) : 1) }; };
-      this.mob = FAMS.map(f => ROLES.map((r, i) => mk(f.id + '_' + r, H[i] * (f.fly ? 1.15 : 1)))); this.uSpr = {}; for (const k in UNIT_SPR) this.uSpr[k] = mk(UNIT_SPR[k][0], SUMMONS[k].size * 1.06); }
+      this.mob = FAMS.map(f => ROLES.map((r, i) => mk(f.id + '_' + r, H[i] * (i === 6 ? 1 : i === 4 ? .82 : .72) * (f.fly ? 1.15 : 1)))); this.uSpr = {}; for (const k in UNIT_SPR) this.uSpr[k] = mk(UNIT_SPR[k][0], SUMMONS[k].size * 1.06); }
     for (const n in SPR.nat.s) { const s = SPR.deco.s[n] = SPR.nat.s[n], W = SPR.nat.w, H = SPR.nat.h, u = this.S[n] = [s[0] / W, s[1] / H, (s[0] + s[2]) / W, (s[1] + s[3]) / H]; u.nat = 1; }
     this.fx = new Lumiere(gl); this.qual = this.qual || 'haute'; this.gdata = this.gdata || new Float32Array(MAXI * F); this.gy = NaN; this.gt = 0; this.gl_ = []; this.gk = 0; for (const [u, n] of [[9, 'nature'], [10, 'nature_n']]) { gl.activeTexture(gl.TEXTURE0 + u); this.tex(IMG[n], 0, 0, true); const e = gl.getExtension('EXT_texture_filter_anisotropic'); } gl.activeTexture(gl.TEXTURE0);
     this.atlas = this.tex(this.A.cv, 0, 0, true); this.mobT = this.tex(IMG.monstres, 0, 0, true); this.canT = this.tex(null, CW * CX, CH * CY, true); this.fbo = gl.createFramebuffer(); this.dec = this.zoneT = null; this.bigT = {}; this.ground = new Ground(gl); this.pr = pr; this.forget();
@@ -156,8 +156,8 @@ void main(){ vec2 q=l; float ph=f.x,am=f.y;
     for (const e of sim.fx) switch (e.k) {
       case 'die': {
         const c = e.fz ? '#bfeeff' : e.bu ? '#5a4030' : FAMS[e.fm].c[0], r = TYPES[e.ty].r;
-        if (this.stamps.length < 500) this.stamps.push([e.x + e.vx * .04, e.y + 3, r * (2.6 + R() * 1.6), e.fz ? '#9cc4d8' : FAMS[e.fm].c[1]]);
-        if (!under0(e) && this.corpses.length < 160) { const S = this.mob[e.fm][e.ty], f = S.fr[0]; this.corpses.push({ f, x: e.x, y: e.y, h: S.h, w: S.h * f[4], dir: (e.vx || 0) < 0 ? 1 : -1, t: 0, vx: (e.vx || 0) * .35, fly: e.fm === DRAGON ? 34 + r * 2 : 0, c: e.fz ? [.6, .88, 1, .6] : e.bu ? [.1, .06, .04, .7] : [.3, .1, .06, .25] }); }
+        if (this.stamps.length < 160 && (e.ty === 6 || R() < .3)) this.stamps.push([e.x + e.vx * .04, e.y + 3, r * (2.6 + R() * 1.6), e.fz ? '#9cc4d8' : FAMS[e.fm].c[1]]);
+        if (!under0(e) && this.corpses.length < 420) { const S = this.mob[e.fm][e.ty], f = S.fr[0]; this.corpses.push({ f, x: e.x, y: e.y, h: S.h, w: S.h * f[4], dir: (e.vx || 0) < 0 ? 1 : -1, t: 0, vx: (e.vx || 0) * .35, fly: e.fm === DRAGON ? 34 + r * 2 : 0, c: e.fz ? [.6, .88, 1, .6] : e.bu ? [.1, .06, .04, .7] : [.3, .1, .06, .25] }); }
         if (dies++ < 60) { this.part('pop', e.x, e.y - r * 2, 0, 0, r * 5, .16, c, { rot: R() * 6, a: .8 }); for (let i = 0, n = e.ty === 6 ? 60 : r > 6 ? 9 : 2; i < n; i++) { const a = R() * TAU, v = 40 + R() * (e.ty === 6 ? 260 : 80); this.part('dot', e.x, e.y, Math.cos(a) * v + e.vx * .5, Math.sin(a) * v - 40 + e.vy * .5, r * (.5 + R() * .6), .35 + R() * .25, c, { g: 260 }); } }
         if (e.ty === 6) { this.shake = 9; this.part('ring', e.x, e.y, 0, 0, 20, .5, '#ffe08a', { grow: 420 }); this.part('glow', e.x, e.y - 30, 0, 0, 260, .5, '#ffd9a0', { add: 1 }); } break;
       }
@@ -259,7 +259,7 @@ void main(){ vec2 q=l; float ph=f.x,am=f.y;
     if (ui.paths) this.paths(ui.paths);
     this.zoneL = sim.zones; for (const o of sim.zones) if (o.x + o.r * 3 > x0 && o.x - o.r * 3 < x1 && o.y + o.r * 3 > y0 && o.y - o.r * 3 < y1) this.zone(o, t); if (ui.placing) for (const c of M.caves) for (const [d, a] of [[2, .75], [1.96, .3]]) this.sp('range', c.x, c.y, M.safe * d, M.safe * d, 0, '#ff3b2e', a); if (ui.placing) for (const w of sim.towers) this.sp('range', w.x, w.y, cannonZone(w) * 2, cannonZone(w) * 2, 0, '#ff5a3a', .5);
     // monstres visibles, triés de haut en bas ; les volants passent ensuite, au-dessus de tout
-    const n = sim.n, { X, Y, VX, VY, TY, FM, R: RA, AGE, FL, BU, SL, AC, ST, MK, FE, PE, UP, PH, HP, MH, RX, RY, RG, RF } = sim, rn = this.rows, od = this.order, last = rn.length - 2, X0 = x0 - 70, X1 = x1 + 70, Y0 = y0 - 20, Y1 = y1 + 150, fly = this.fly || (this.fly = []); let nv = 0; rn.fill(0); fly.length = 0;
+    const n = sim.n, { X, Y, VX, VY, TY, FM, R: RA, AGE, FL, BU, SL, AC, ST, MK, FE, PE, UP, PH, HP, MH, RX, RY, RG, RF } = sim, rn = this.rows, od = this.order, last = rn.length - 2, X0 = x0 - 70, X1 = x1 + 70, Y0 = y0 - 20, Y1 = y1 + 150, fly = this.fly || (this.fly = new Int32Array(MAXN)); let nv = 0, nf = 0; rn.fill(0);
     const vis = i => RX[i] > X0 && RX[i] < X1 && RY[i] > Y0 && RY[i] < Y1, row = i => { const y = RY[i] | 0; return y < 0 ? 0 : y > last - 1 ? last - 1 : y; };
     // l'œil suit une position lissée : elle avance avec la vitesse du monstre et rattrape doucement la vraie
     const ds = ui.sdt || 0, k9 = 1 - Math.exp(-(dt || 0) * 9), k7 = 1 - Math.exp(-(dt || 0) * 7); if (dt) for (let i = 0; i < n; i++) {
@@ -267,7 +267,8 @@ void main(){ vec2 q=l; float ph=f.x,am=f.y;
       const ax = RX[i], ay = RY[i]; RX[i] += vx * ds + (ex - vx * ds * .5) * k9; RY[i] += vy * ds + (ey - vy * ds * .5) * k9; const mv = Math.hypot(RX[i] - ax, RY[i] - ay);
       RG[i] = (RG[i] + Math.min(.12, mv / (S.h * 1.2))) % 1024; const to = vx > 13 ? 1 : vx < -13 ? -1 : RF[i] < 0 ? -1 : 1; RF[i] += (to - RF[i]) * k7;
     }
-    for (let i = 0; i < n; i++) if (vis(i)) { if (FM[i] === DRAGON) { fly.push(i); continue; } rn[row(i) + 1]++; nv++; } for (let i = 1; i <= last; i++) rn[i] += rn[i - 1]; for (let i = 0; i < n; i++) if (FM[i] !== DRAGON && vis(i)) od[rn[row(i)]++] = i;
+    for (let i = 0; i < n; i++) if (vis(i)) { rn[row(i) + 1]++; nv++; } for (let i = 1; i <= last; i++) rn[i] += rn[i - 1]; for (let i = 0; i < n; i++) if (vis(i)) od[rn[row(i)]++] = i;
+    { let w = 0; for (let k = 0; k < nv; k++) { const i = od[k]; if (FM[i] === DRAGON) fly[nf++] = i; else od[w++] = i; } nv = w; }   // les deux listes restent triées de haut en bas
     const under = i => FM[i] === TAUPE && UP[i] <= 0;
     const real = z > .5 && nv < 1400, bars = this.bars || (this.bars = []); bars.length = 0;
     // sh : dessine l'ombre portée au lieu du monstre
@@ -281,19 +282,19 @@ void main(){ vec2 q=l; float ph=f.x,am=f.y;
       if (S.fr.length > 1) {   // volants : les ailes passent d'une image à l'autre en fondu, le corps monte quand elles poussent
         const c = still ? 1.2 : t * (big ? 3.4 : 6.2) * (S.h < 34 ? 1.25 : 1) + PH[i], a = Math.floor(c) & 3, u = c - Math.floor(c), k = u * u * (3 - 2 * u), Y = y + Math.sin(c * Math.PI / 2) * S.h * .05; for (const [f, q] of [[S.fr[a], 1], [S.fr[a + 1 & 3], k]]) if (q > .02 && (q < 1 || k < .98)) { const fw = f[4] * S.h * born; this.q(f, x + (.5 - f[5]) * fw * face, Y + (.5 - f[6]) * S.h * born, fw * face, S.h * born, Math.sin(ph * .5) * .03, cr, cg, cb, ta, al * q, 0); }
       } else this.q(f0, x + (.5 - f0[5]) * w * face, y + (.5 - f0[6]) * h, w * face, h, lean, cr, cg, cb, ta, al, 0, 0, ph, am, md); this.gy = NaN;
-      if (RA[i] > 6 && HP[i] < MH[i]) bars.push(x, y - h - 5, big ? 70 : 26, HP[i] / MH[i]); if (BU[i] > 0 && RA[i] > 5 && dt && R() < .08) this.part('flame', x + (R() - .5) * w * .5, y - h * .5, 0, -40, 16, .35, '#ff9a3c', { add: .8, a: .9 });
+      if (big && HP[i] < MH[i]) bars.push(x, y - h - 5, big ? 70 : 26, HP[i] / MH[i]); if (BU[i] > 0 && RA[i] > 4 && dt && R() < .05) this.part('flame', x + (R() - .5) * w * .5, y - h * .5, 0, -40, 16, .35, '#ff9a3c', { add: .8, a: .9 });
     };
     for (let k = 0; k < nv; k++) { const i = od[k]; if (under(i)) this.mound(i, sim, dt); else if (RA[i] > 4.5) { const S = this.mob[FM[i]][TY[i]], w = S.h * Math.min(1.3, S.fr[0][4]); this.sp('shadow', RX[i], RY[i] + 1, w * .85, w * .32, 0, '#000000', .46 * Math.min(1, AGE[i] * 2)); } }
     // les petits se partagent une ombre plus légère quand on est assez près pour la voir
-    if (z > .8 && nv < 5000) for (let k = 0; k < nv; k++) { const i = od[k]; if (RA[i] <= 4.5 && !under(i)) this.sp('shadow', RX[i], RY[i] + 1, 17, 7, 0, '#000000', this.rt ? .3 : .42); }
-    for (const i of fly) { const S = this.mob[DRAGON][TY[i]]; if (!this.rt) this.sp('shadow', RX[i] + sun.sx * 30, RY[i] + 3 + sun.sy * 22, S.h * 1.1, S.h * .4, 0, '#000000', .42); }
+    if (z > .7 && nv < 9000) for (let k = 0; k < nv; k++) { const i = od[k]; if (RA[i] <= 4.5 && !under(i)) this.sp('shadow', RX[i], RY[i] + 1, 13, 5.5, 0, '#000000', this.rt ? .3 : .42); }
+    for (let k = 0; k < nf; k++) { const i = fly[k], S = this.mob[DRAGON][TY[i]]; if (!this.rt && (nf < 4000 || TY[i] === 6)) this.sp('shadow', RX[i] + sun.sx * 30, RY[i] + 3 + sun.sy * 22, S.h * 1.1, S.h * .4, 0, '#000000', .42); }
     this.flush(this.atlas); if (real && !this.rt && sun.sh > .03) { for (let k = 0; k < nv; k++) if (!under(od[k])) mob(od[k], 0, 1); this.flush(this.mobT); }
     // ceux qui viennent de tomber basculent et s'effacent
     if (this.corpses.length) { let k = 0; for (const c of this.corpses) { c.t += dt; if (c.t > .75) continue; const u = Math.min(1, c.t / .34), e = u * u, a = c.dir * -e * 1.45, al = Math.min(1, (.75 - c.t) * 3.2); c.x += c.vx * dt * (1 - u); const Y = c.y - c.fly * (1 - e), H = c.h * .46; this.q(c.f, c.x + Math.sin(a) * H, Y - Math.cos(a) * H, c.w * c.dir, c.h, a, ...c.c, al, 0); this.corpses[k++] = c; } this.corpses.length = k; this.flush(this.mobT); }
     // sous les tours : portée, cercles des alliés, halos
     const sel = ui.sel; if (sel && FORMS[sel.form].fix) this.lane(sel, sel.dir, sel.st.range, sel.rays, '#ffffff'); else if (sel) this.rings(sel.x, sel.y, sel.st.range, FORMS[sel.form].min, '#ffffff', .75);
     const units = sim.units.filter(u => u.x > x0 - 60 && u.x < x1 + 60 && u.y > y0 - 60 && u.y < y1 + 60).sort((a, b) => a.y - b.y); for (const u of units) { const U = SUMMONS[u.k], a = Math.min(1, u.born * 3); this.sp('shadow', u.x, u.y + 1, U.size, U.size * .4, 0, '#000000', .5 * a); this.sp('ring', u.x, u.y + 1, U.size * .8, U.size * .36, 0, '#7fe6ff', .8 * a, .5); }
-    this.flush(this.atlas); for (let k = 0; k < nv; k++) if (!under(od[k])) mob(od[k], 0); this.flush(this.mobT);
+    this.flush(this.atlas); this.crowd(sim, od, nv, 0, t, mob); this.flush(this.mobT);
     for (const o of sim.zones) this.zoneTop(o, t); this.flush(this.atlas);
     this.rays(sim, t, dt); this.flush(this.atlas);
     // tours et décor, mélangés du fond vers l'avant
@@ -320,7 +321,7 @@ void main(){ vec2 q=l; float ph=f.x,am=f.y;
     for (const w of list) { const c = this.cannon(w); if (c) this.towerCast(w, w.x, w.y, cannonGrow(w)); } this.flush(this.canT);
     T.push(...extra); if (this.rt) { this.x0 -= RT_M; this.x1 += RT_M; this.y0 -= RT_M; this.y1 += 60; } this.scenery(this.y0, this.y1, T); this.x0 = x0; this.x1 = x1; this.y0 = y0; this.y1 = y1;
     // volants, au-dessus de tout
-    if (fly.length) { fly.sort((a, b) => Y[a] - Y[b]); for (const i of fly) mob(i, 34 + RA[i] * 2 + Math.sin(t * 1.7 + PH[i] * 6) * 5); this.flush(this.mobT); }
+    if (nf) { this.crowd(sim, fly, nf, 1, t, mob); this.flush(this.mobT); }
     for (const f of this.over) f(); this.flush(this.atlas); this.lighting(sim, list, sun, cx, cy, z);
     for (let i = 0; i < bars.length; i += 4) { const [x, y, w, u] = [bars[i], bars[i + 1], bars[i + 2], bars[i + 3]]; this.sp('white', x, y, w + 2, 5, 0, '#120c08', .85); this.sp('white', x - w / 2 * (1 - u), y, w * u, 3, 0, '#e0402e'); }
     // projectiles : ils partent du haut de la tour et redescendent vers la foule
@@ -370,6 +371,29 @@ void main(){ vec2 q=l; float ph=f.x,am=f.y;
   jet(e) { const R = Math.random, h = cannonReach(e.w) * .55; for (let i = 0; i < 4; i++) { const a = e.a + (R() - .5) * 1.8 * e.arc, L = .42 + R() * .12, v = e.r / L * (.72 + R() * .22), m = 16; this.part(i === 3 ? 'flame' : 'puff', e.x + Math.cos(e.a) * m, e.y - h + Math.sin(e.a) * m * .6, Math.cos(a) * v, Math.sin(a) * v + h / L, 10 + R() * 8, L, i === 0 ? '#fff0b8' : i === 1 ? '#ffb347' : e.c, { grow: 88, a: .85, rot: R() * 6, vr: 3, add: .8 }); } if (R() < .25) this.part('fume', e.x + Math.cos(e.a) * e.r * .8, e.y + Math.sin(e.a) * e.r * .8, Math.cos(e.a) * 40, -46, 20, .9, '#2c2622', { a: .4, grow: 40 }); }
   // ---------- Murs, taupinières, trajets et météo ----------
   spriteH(n, x, y, h, al = 1, col = null, ta = 0) { const s = SPR.deco.s[n], w = h * s[2] / s[3], c = col ? rgb(col) : [0, 0, 0]; this.q(this.S[n], x + (.5 - s[4]) * w, y + (.5 - s[5]) * h, w, h, 0, c[0], c[1], c[2], col ? ta : 0, al, 0); return w; }
+  // La horde : une écriture directe par monstre, sans appel ni objet. `mob` ne sert plus qu'aux chefs.
+  crowd(sim, L, nl, fly, t, mob) {
+    const { RX, RY, RG, RF, PH, TY, FM, ST, PE, FL, FE, SL, BU, AC, MK, AGE, VX, VY, UP, R: RA } = sim, D = this.data, solid = nl < 2500, sin = Math.sin; let o = this.k * F, end = (MAXI - 4) * F;
+    for (let j = 0; j < nl; j++) {
+      const i = L[j], fm = FM[i]; if (fm === TAUPE && UP[i] <= 0) continue; const lift = fly ? 34 + RA[i] * 2 + sin(t * 1.7 + PH[i] * 6) * 5 : 0;
+      if (TY[i] === 6) { this.k = o / F; mob(i, lift); o = this.k * F; continue; }
+      if (o >= end) { this.k = o / F; this.flush(this.mobT); o = 0; }
+      const S = this.mob[fm][TY[i]], g = S.g[0], still = ST[i] > 0 || PE[i] > 0, vx = VX[i], vy = VY[i], v = vx * vx + vy * vy, age = AGE[i], ph = RG[i] * TAU + PH[i] * 6, am = still ? 0 : S.g[1] * (v > 900 ? 1 : .25 + Math.sqrt(v) / 40), born = age < .458 ? .45 + age * 1.2 : 1, face = RF[i] < 0 ? Math.max(.3, -RF[i]) : -Math.max(.3, RF[i]), al = age < .417 ? age * 2.4 : 1;
+      let r = 0, gr = 0, b = 0, ta = 0;
+      if (PE[i] > 0) { r = .56; gr = .54; b = .52; ta = .84; } else if (FL[i] > 0) { r = gr = b = 1; ta = .5; } else if (FE[i] > 0) { r = .45; gr = .25; b = .85; ta = .42; } else if (SL[i] > 0) { r = .6; gr = .88; b = 1; ta = ST[i] > 0 ? .6 : .4; } else if (BU[i] > 0) { r = 1; gr = .38; b = .05; ta = .38; } else if (AC[i] > 0) { r = .66; gr = .95; b = .12; ta = .38; } else if (MK[i] > 0) { r = 1; gr = .1; b = .35; ta = .32; } else if (ST[i] > 0) { r = 1; gr = .93; b = .45; ta = .28; }
+      const sq = g === 3 ? sin(ph) * .06 * am : 0, x = RX[i]; let y = RY[i] - lift + 2, fr = S.fr[0], f2 = null, k2 = 0;
+      if (S.fr.length > 1) { const c = still ? 1.2 : t * 6.2 * (S.h < 34 ? 1.25 : 1) + PH[i], a = Math.floor(c), u = c - a; fr = S.fr[a & 3]; k2 = u * u * (3 - 2 * u); if (k2 >= .98) fr = S.fr[a + 1 & 3]; else if (k2 > .02) f2 = S.fr[a + 1 & 3]; y += sin(c * Math.PI / 2) * S.h * .05; }
+      else if (g === 1 || g === 2) y -= (.5 - .5 * Math.cos(ph * 2)) * am * S.h * .022;
+      const lean = g === 1 ? sin(ph) * .028 * am * face : g === 2 ? sin(ph) * .02 * am : 0, h = S.h * born * (1 - sq), gy = solid ? RY[i] + 1 : -1e7;
+      for (let q = 0; q < 2; q++) {
+        const w = S.h * born * fr[4] * (1 + sq) * face;
+        D[o] = x + (.5 - fr[5]) * w; D[o + 1] = y + (.5 - fr[6]) * h; D[o + 2] = w; D[o + 3] = h; D[o + 4] = lean; D[o + 5] = fr[0]; D[o + 6] = fr[1]; D[o + 7] = fr[2]; D[o + 8] = fr[3];
+        D[o + 9] = r; D[o + 10] = gr; D[o + 11] = b; D[o + 12] = ta; D[o + 13] = q ? al * k2 : al; D[o + 14] = 0; D[o + 15] = 0; D[o + 16] = ph; D[o + 17] = am; D[o + 18] = g ? g + fr[5] * .98 : 0; D[o + 19] = gy; D[o + 20] = Math.max(3.5, Math.abs(w) * .24); D[o + 21] = 0; if (solid) this.gn++;
+        o += F; if (!f2) break; fr = f2;
+      }
+    }
+    this.k = o / F;
+  }
   mound(i, sim, dt) {   // un monstre enterré : une motte de terre qui avance
     const r = sim.R[i], s = 15 + r * 2.7, x = sim.X[i], y = sim.Y[i], k = 1 + Math.sin(sim.time * 11 + sim.PH[i] * 6) * .07; this.sp('splat' + (i & 3), x, y + 1, s * 1.35, s * .75, 0, this.ground.look.soil, .5); this.spriteH('motte', x, y + 2, s * .72 * k, Math.min(1, sim.AGE[i] * 2));
     if (dt && Math.random() < .035 + r * .004) this.part('ball', x, y - 4, (Math.random() - .5) * 50, -50 - Math.random() * 30, 3 + r * .3, .45, this.ground.look.soil, { g: 260 });

@@ -83,7 +83,7 @@ function panel(force) {
   if (!sim) return; if (ui.wall && !sim.walls.includes(ui.wall)) ui.wall = null; const t = ui.sel, W = ui.wall, b = sim.state === 'build', key = W ? ['w', W.id, W.lvl].join() : t ? ['t', t.id, t.lvl, t.mode, t.medals, b, sim.evo].join() : ['s', buy, arme, vise ? 1 : 0, wallK, sim.towers.map(t => t.id + '.' + t.lvl + (t.medals ? 'm' : '')).join('_'), b, sim.evo, b ? buyable().length : 0, codex.size, found.size].join();
   if (key !== sideKey || force) { sideKey = key; W ? wallPanel(W) : t ? cannonPanel(t) : shopPanel(); }
   if (W) return wallLive(W);
-  if (t) { if ($('up')) $('up').disabled = !sim.can(t, 'or'); $('kills').textContent = `${fr(t.kills)} / ${fr(t.goal)} victimes`; $('kbar').style.width = Math.min(100, t.kills / t.goal * 100) + '%'; }
+  if (t) { if ($('up')) $('up').disabled = !sim.can(t, 'or'); $('kills').textContent = `${fr(t.kills)} victimes, palier à ${Math.floor(Math.min(1, t.kw / t.goal) * 100)} %`; $('kbar').style.width = Math.min(100, t.kw / t.goal * 100) + '%'; }
   else if (sim.L.cap) body.querySelectorAll('.ar').forEach(e => e.classList.toggle('no', sim.full() || sim.gold < sim.cost(e.dataset.a)));
   else $('buy').classList.toggle('no', sim.gold < sim.cost());
 }
@@ -280,7 +280,7 @@ function findPaths() {
 }
 const back = () => sim && started ? close() : title();
 function help() {
-  open('info', `<h1>Comment jouer</h1><div class="box" id="list"><h3>La horde</h3><p>Les monstres sortent des grottes et coulent vers les portes du château comme un liquide : ils remplissent les bassins, se partagent autour des îlots et accélèrent dans les goulets. Une rivière maudite détourne le courant. Chacun qui passe enlève des PV, et plus ils passent d'affilée, plus ça fait mal.</p>
+  open('info', `<h1>Comment jouer</h1><div class="box" id="list"><h3>La horde</h3><p>Les monstres sortent des grottes et coulent vers les portes du château comme un liquide : ils remplissent les bassins, se partagent autour des îlots et accélèrent dans les goulets. Une rivière maudite détourne le courant. Dès la dixième vague, ils sont 30 000. Un tir ne s’arrête pas au premier touché : sa force restante emporte ses voisins, du plus proche au plus loin. Chacun qui passe enlève des PV, et plus ils passent d'affilée, plus ça fait mal.</p>
   <h3 style="margin-top:12px">Les canons</h3><p>Pose-les sur les îlots, au milieu du chemin des monstres. Les bords de la carte, les abords des portes et le bassin devant chaque grotte ne sont pas constructibles : la horde a toujours le temps de se répandre avant tes premiers tirs.</p>
   <h3 style="margin-top:12px">Les cartes à goulots</h3><p>Le nombre de tourelles est limité, alors chaque place compte. Tu choisis l’arme avant de la poser sur la roche : ${AK.map(k => `<b>${ARMES[k].nm}</b> : ${ARMES[k].tx.charAt(0).toLowerCase() + ARMES[k].tx.slice(1)}`).join(' ')} Un laser et un lance-flammes ne visent pas : tu choisis leur direction, et tu peux la changer entre deux vagues. Devant les grottes, la horde est à l’abri : attends-la plus loin.</p>
   <h3 style="margin-top:12px">Au sol, en l’air, sous terre</h3><p>Toute la horde suit les mêmes chemins entre les îlots. Les volants passent au-dessus de la foule et ignorent les flaques au sol. Les fouisseurs passent dessous : tant qu’ils sont enterrés, seuls les explosions, les flaques et les effets leur font vraiment mal.</p>
@@ -322,7 +322,7 @@ const speedNm = v => v < 50 ? 'lent' : v < 75 ? 'moyen' : v < 110 ? 'rapide' : '
 const roleTx = { shield: 'Son armure réduit chaque petit coup.', split: 'Éclate en petits quand il meurt.', shaman: 'Soigne les monstres autour de lui.', boss: 'Le chef de la vague.' };
 function mobTip(c, w, n, i = -1) {
   const F = FAMS[c >> 3], T = TYPES[c & 7], hp = T.hp * F.hp * w.hp, v = T.spd * F.spd * sim.pace, l = LAYERS[LAY[c >> 3]];
-  return nodes(`<h4>${F.un[c & 7]}</h4><span class="ly" style="--c:${l.c};margin:0">${LSVG[LAY[c >> 3]]}${F.nm}, ${l.nm.replace('volants', 'volant')}</span><dl><dt>Points de vie</dt><dd>${i < 0 ? dec(hp) : `${dec(Math.max(0, sim.HP[i]))} / ${dec(sim.MH[i])}`}</dd><dt>Dégâts au château</dt><dd>${dec(sim.H.dmg * T.dmg * (T.id === 'boss' ? 1 : Math.min(1, Math.sqrt(110 / Math.max(110, w.count)))))}</dd><dt>Vitesse</dt><dd>${Math.round(v)} (${speedNm(v)})</dd>${T.armor ? `<dt>Armure</dt><dd>${T.armor}</dd>` : ''}${n ? `<dt>Dans cette vague</dt><dd>${fr(n)}</dd>` : ''}</dl><p>${roleTx[T.id] ? roleTx[T.id] + ' ' : ''}${F.tx}</p>`);
+  return nodes(`<h4>${F.un[c & 7]}</h4><span class="ly" style="--c:${l.c};margin:0">${LSVG[LAY[c >> 3]]}${F.nm}, ${l.nm.replace('volants', 'volant')}</span><dl><dt>Points de vie</dt><dd>${i < 0 ? dec(hp) : `${dec(Math.max(0, sim.HP[i]))} / ${dec(sim.MH[i])}`}</dd><dt>Dégâts au château${T.id === 'boss' ? '' : ', pour 100'}</dt><dd>${dec(sim.H.dmg * T.dmg * (T.id === 'boss' ? 1 : 100 * w.m * Math.min(1, Math.sqrt(110 / Math.max(110, w.ref)))))}</dd><dt>Vitesse</dt><dd>${Math.round(v)} (${speedNm(v)})</dd>${T.armor ? `<dt>Armure</dt><dd>${T.armor}</dd>` : ''}${n ? `<dt>Dans cette vague</dt><dd>${fr(n)}</dd>` : ''}</dl><p>${roleTx[T.id] ? roleTx[T.id] + ' ' : ''}${F.tx}</p>`);
 }
 // rivière : w si elle est creusée, sinon ce que propose le bouton
 function wallTip(w) {
@@ -453,7 +453,7 @@ function frame(now) {
   requestAnimationFrame(frame); const rd = Math.min(.05, Math.max(0, (now - lt) / 1000)); lt = now; if (!sim || !started) return;
   const run = !modal && !paused; cadence(now);
   if (run) {
-    acc += rd * speed; const t0 = performance.now(), was = sim.state; while (acc >= DT) { sim.step(); acc -= DT; if (sim.state !== was) break; if (performance.now() - t0 > 14) { acc = 0; break; } }
+    acc += rd * speed; const t0 = performance.now(), was = sim.state; while (acc >= DT / 2) { sim.half(); acc -= DT / 2; if (sim.state !== was) break; if (performance.now() - t0 > 12) { acc = 0; break; } }
     if (was === 'wave' && sim.state === 'build') { record(); autosave(); panel(true); if (sim.wave >= sim.winWave && !won) victory(); } if (sim.state === 'over' && modal !== 'end') defeat();
   }
   if (held.size && !modal) { const v = 900 * rd / cam.z; cam.x += (held.has('ArrowRight') - held.has('ArrowLeft')) * v; cam.y += (held.has('ArrowDown') - held.has('ArrowUp')) * v; clampCam(); }

@@ -2,7 +2,7 @@
   "nom": "Marée d'orcs",
   "description": "Un tower defense solo face à une horde qui coule comme un liquide. Chacun choisit sa carte et sa difficulté, et défend son château sur son écran.",
   "couleur": "#b5642a",
-  "duree": { "min": 10, "max": 45 },
+  "duree": { "min": 20, "max": 60 },
   "joueurs": {
     "min": 1,
     "max": 60,

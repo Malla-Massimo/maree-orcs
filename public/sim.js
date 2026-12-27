@@ -3,7 +3,8 @@
 if (typeof require !== 'undefined' && typeof LEVELS === 'undefined') {
   Object.assign(globalThis, require('./maps.js'), require('./augments.js'), require('./summons.js'), require('./families.js'), require('./reactions.js'), require('./rules.js')); Object.assign(globalThis, require('./essences.js'));
 }
-const DT = globalThis.PAS || 1 / 60, MAXN = 20000, DIAG = Math.SQRT2, LEAK_R = 20;
+const DT = 1 / 30, MAXN = 66000, KR = .62,   // KR : taille d'un monstre ordinaire ; petits, ils tiennent à des dizaines de milliers
+  DIAG = Math.SQRT2, LEAK_R = 20;
 // Carte courante (remplie par setMap)
 let MAP, C, GW, GH, NC, SDF, BUILD, HIGH, CAVES, GATES, OPEN, GNEAR, ABRI;
 function setMap(m) {
@@ -26,9 +27,11 @@ const TYPES = [
 // Réglages d'équilibrage : résistance des orcs (base, puis croissance par vague jusqu'à 5, 12, et après), prix des canons et des évolutions
 // eco : les grandes cartes rapportent plus, il y a plus à couvrir ; open : une grotte et une porte de plus toutes les `open` vagues
 // kill0, kill1 : pièces gagnées en tuant toute une vague ; end0, end1 : prime de fin de vague ; cost : hausse du prix à chaque tour posée
-const BAL = { n: 12.5, hp: .35, g1: 1.1, g2: 1.5, g3: 1.38, late: .26, lvl: .1, cost: .14, up: 80, up1: 1.42, upAll: 1.02, kill0: 200, kill1: 60, end0: 50, end1: 6, start: 1, inv: 1, flow: 28, eco: .5, open: 6,
+const BAL = { n: 12.5, hp: .28, g1: 1.1, g2: 1.5, g3: 1.38, late: .26, lvl: .1, cost: .14, up: 80, up1: 1.42, upAll: 1.02, kill0: 200, kill1: 60, end0: 50, end1: 6, start: 1, inv: 1, flow: 28, eco: .5, open: 6,
+  // horde : monstres d'une vague à partir de `full` ; kn : ce que gagne un effet de zone à toucher une foule plus dense (exposant)
+  horde: 30000, full: 10, kn: .45, mult: 1.5, hpCap: 4,
   // taille de la horde par carte, réglée sur des parties simulées (tools/regle.js)
-  flux: { vallon: .88, terrasses: .61, dunes: .72, marais: .57, citadelle: .55, col: .9, tombes: .66, volcan: .47, cristal: .49, siege: .7, coude: 5, vannes: 2.6, boucle: 5, losanges: 2.5, colonnes: 5.5, coeur: 2.2 } };
+  flux: { vallon: .74, terrasses: .47, dunes: .52, marais: .4, citadelle: .39, col: .48, tombes: .38, volcan: .33, cristal: .4, siege: .47, coude: 5, vannes: 2.6, boucle: 5, losanges: 2.5, colonnes: 5.5, coeur: 2.2 } };
 
 const MODES = { first: 'Premier', dense: 'Foule', strong: 'Costaud', near: 'Proche' };
 
@@ -70,7 +73,7 @@ class Sim {
     this.deck = opt.deck || makeDeck(this.rng); this.units = []; this.graves = [];
     this.towers = []; this.shots = []; this.zones = []; this.fx = []; this.pend = []; this.sq = [];
     this.gold = Math.round(this.L.gold * BAL.start * this.H.gold / 10) * 10; this.walls = []; this.wallAt = new Uint8Array(NC); this.riv = new Uint8Array(NC); this.wx = null; this.wg = this.wr = 1; this.ws = [1, 1, 1]; this.left = CAVES.map(() => [0, 0, 0]); this.maxHp = 300; this.hp = 300; this.wave = 0; this.time = 0; this.tick = 0; this.kills = 0; this.leaks = 0;
-    this.lateT = 0; this.rage = 0; this.breach = 0; this.state = 'build'; this.queue = []; this.spawnRate = 0; this.spawnAcc = 0; this.kinds = 0; this.evo = 0;
+    this.lateT = 0; this.rage = 0; this.zk = 1; this.mid = false; this.breach = 0; this.state = 'build'; this.queue = []; this.spawnRate = 0; this.spawnAcc = 0; this.kinds = 0; this.evo = 0;
     this.taken = new Set(); this.seen = opt.seen || new Set(); this.tid = 1; this.budget = 0; this.winWave = this.L.waves;
     for (let g = 0; g < GATES.length; g++) { this.solver.g = g; this.solver.n = -1; while (!this.solve(1e9)); } this.solver.g = 0;
     this.travel = Math.max(...CAVES.map(c => Math.min(...this.D.map(D => D[Math.round(c.y / C) * GW + Math.round(c.x / C)])))) / 62;
@@ -175,8 +178,10 @@ class Sim {
     // familles de la vague : la première de la carte pour commencer, puis des mélanges ; tous les sept tours, tout le monde vient
     const pool = FAM_POOL[this.L.id].map(id => FAM[id]), open = pool.slice(0, w < 3 ? 1 : w < 5 ? 2 : w < 7 ? 3 : 9).filter(f => !LAY[f] || w > (f === TAUPE ? 3 : 5)), bazar = w % 7 === 0;
     const any = land => { const l = land ? open.filter(f => !LAY[f]) : open; return l[Math.floor(r() * l.length)]; }, first = w < 3 ? open[0] : w === 3 ? open[1] : any(w < 11); let second = w < 3 ? first : any(); for (let k = 0; k < 4 && second === first && w > 2; k++) second = any();
-    const fam = () => bazar ? any() : r() < (w < 3 ? 0 : .34) ? second : first; count = Math.round(count / (bazar ? 1.05 : FAMS[first].hp * .66 + FAMS[second].hp * .34));   // des costauds viennent moins nombreux
-    TYPES.forEach((t, i) => { const n = Math.round(count * (W[t.id] || 0) / tot); for (let j = 0; j < n; j++) { const c = i + fam() * 8; mix[c] = (mix[c] || 0) + 1; q.push(c); } });
+    const fam = () => bazar ? any() : r() < (w < 3 ? 0 : .34) ? second : first; count = Math.max(1, Math.round(count / (bazar ? 1.05 : FAMS[first].hp * .66 + FAMS[second].hp * .34)));   // des costauds viennent moins nombreux
+    // `count` donne le poids de la vague (vies, pièces, durée) ; `N` monstres se le partagent
+    const N = Math.max(count, Math.round(BAL.horde * (this.L.horde || 1) * Math.min(1, Math.pow(w / BAL.full, 1.15)) / 100) * 100), m = count / N;
+    TYPES.forEach((t, i) => { const n = Math.round(N * (W[t.id] || 0) / tot); for (let j = 0; j < n; j++) { const c = i + fam() * 8; mix[c] = (mix[c] || 0) + 1; q.push(c); } });
     for (let i = q.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [q[i], q[j]] = [q[j], q[i]]; }
     if (w % 5 === 0) { const nb = 1 + Math.floor(w / 20); for (let i = 0; i < nb; i++) { const c = 6 + (i ? second : first) * 8; mix[c] = (mix[c] || 0) + 1; q.splice(Math.floor(q.length * (.35 + .5 * r())), 0, c); } }
     const who = bazar ? 'Grand bazar' : first === second ? FAMS[first].nm : `${FAMS[first].nm} et ${FAMS[second].nm.toLowerCase()}`; name = name === 'Marée' ? who : `${who} : ${name.toLowerCase()}`;
@@ -189,46 +194,52 @@ class Sim {
     const ramp = Math.min(1, (w - 1) / 12), sf = this.L.diff === 2 ? .92 : .66, soft = w > 3 ? sf + (1 - sf) * Math.min(1, (w - 4) / 10) : 1, hpL = (.85 + (this.L.hp - .85) * ramp) * soft;   // grandes cartes : le temps de couvrir plusieurs passages
     // chaque monstre a sa grotte dès l'annonce : le joueur sait combien il en sortira, et d'où
     const out = CAVES.map(() => [0, 0, 0]); for (let i = 0; i < q.length; i++) { let c = 0, u = r(); while (c < caves.length - 1 && (u -= caves[c]) > 0) c++; if (!caves[c]) c = caves.findIndex(v => v > 0); out[c][LAY[q[i] >> 3]]++; q[i] |= c << 8; }
-    const pay = q.reduce((a, c) => a + TYPES[c & 7].gold, 0), H = this.H, sky = WX_POOL[this.L.id], wx = w >= H.from && r() < H.wx ? sky[Math.floor(r() * sky.length)] : null;
-    return { w, out, pay, wx, wxT: 5 + r() * 8, name, q, mix, fams: bazar ? open : [...new Set([first, second])], count: q.length, gates, caves, hp: H.hp * hpL * BAL.hp * Math.pow(BAL.g1, e - 1) * Math.pow(BAL.g2, Math.max(0, Math.min(e, 12) - 6)) * Math.pow(BAL.g3, Math.max(0, e - 12)) * (1 + BAL.late * Math.max(0, e - 7)), rate: 12 + q.length / BAL.flow };
+    const pay = q.reduce((a, c) => a + TYPES[c & 7].gold * ((c & 7) === 6 ? 1 : m), 0), H = this.H, sky = WX_POOL[this.L.id], wx = w >= H.from && r() < H.wx ? sky[Math.floor(r() * sky.length)] : null;
+    return { w, m, ref: count, out, pay, wx, wxT: 5 + r() * 8, name, q, mix, fams: bazar ? open : [...new Set([first, second])], count: q.length, gates, caves, hp: H.hp * hpL * BAL.hp * (this.L.cap ? BAL.hpCap : 1) * Math.pow(BAL.g1, e - 1) * Math.pow(BAL.g2, Math.max(0, Math.min(e, 12) - 6)) * Math.pow(BAL.g3, Math.max(0, e - 12)) * (1 + BAL.late * Math.max(0, e - 7)), rate: q.length / Math.max(8, count / (12 + count / BAL.flow)) };
   }
   startWave() {
     if (this.state !== 'build') return false;
-    const v = this.cur = this.next; this.wave = v.w; this.queue = v.q.slice(); this.spawnAcc = 0; this.state = 'wave'; this.waveT = 0; this.left = v.out.map(a => [...a]);
+    const v = this.cur = this.next; this.wave = v.w; this.zk = Math.pow(1 / v.m, BAL.kn); this.queue = v.q.slice(); this.spawnAcc = 0; this.state = 'wave'; this.waveT = 0; this.left = v.out.map(a => [...a]);
     this.next = this.genWave(v.w + 1); for (const t of this.towers) { t.hands = {}; t.wk = t.kills; } return true;
   }
   // code : rôle (0 à 6) + 8 fois la famille
   spawn(code, x, y, gate, hpm, age = 0) {
     if (this.n >= MAXN) return -1;
     code &= 255; const i = this.n++, ty = code & 7, F = FAMS[code >> 3], T = TYPES[ty]; this.FM[i] = code >> 3; this.UP[i] = this.RG[i] = 0; this.RX[i] = x; this.RY[i] = y; this.RF[i] = GATES[gate].x > x ? 1 : -1;
-    this.X[i] = x; this.Y[i] = y; this.VX[i] = this.VY[i] = 0; this.FE[i] = this.PE[i] = 0; this.TY[i] = ty; this.GA[i] = gate; this.R[i] = T.r;
+    this.X[i] = x; this.Y[i] = y; this.VX[i] = this.VY[i] = 0; this.FE[i] = this.PE[i] = 0; this.TY[i] = ty; this.GA[i] = gate; this.R[i] = ty === 6 ? T.r : T.r * KR;
     this.HP[i] = this.MH[i] = T.hp * F.hp * hpm; this.AGE[i] = age; this.EG[i] = 0; this.PH[i] = this.rng() * 6.283; this.SP[i] = T.spd * F.spd * this.pace * (.88 + this.rng() * .24);
     this.FL[i] = this.BU[i] = this.BD[i] = this.SL[i] = this.AC[i] = this.AD[i] = this.ST[i] = this.MK[i] = 0; this.SRC[i] = -1; this.UID[i] = this.uid++;
     return i;
   }
 
   // ---------- Pas de simulation ----------
-  step() {
+  // deux moitiés, que l'affichage peut jouer sur deux images : la foule, puis tout le reste
+  step() { do this.half(); while (this.mid); }
+  half() { if ((this.mid = !this.mid)) this.stepA(); else this.stepB(); }
+  stepA() {
     const dt = DT; this.time += dt; this.tick++;
-    this.budget = Math.min(24, this.budget + 1);   // plafond de déclenchements : jamais de réaction en chaîne infinie
+    this.budget = Math.min(24, this.budget + 2);   // plafond de déclenchements : jamais de réaction en chaîne infinie
     if (this.state === 'wave') {
       this.waveT += dt; this.spawnAcc += this.cur.rate * dt * (1 + .65 * Math.sin(this.waveT * .95 - 1));   // la grotte pulse : la marée arrive par vagues
-      let guard = 60;
+      let guard = 260;
       while (this.spawnAcc >= 1 && this.queue.length && guard--) {
         const Q = this.queue, e = Q.length - 1, cv = Q[e] >> 8, c = CAVES[cv];
-        const x = c.x + (this.rng() - .5) * 74, y = c.y + (this.rng() - .5) * 74;
+        const x = c.x + (this.rng() - .5) * 104, y = c.y + (this.rng() - .5) * 104;
         if (bil(SDF, x, y) < 5 || bil(this.rho, x, y) > .8) { this.spawnAcc -= .12; const k = Math.floor(this.rng() * Q.length), o = Q[e]; Q[e] = Q[k]; Q[k] = o; continue; }   // grotte bouchée : on passe à un autre
         let g = 0, r = this.rng(); while (g < GATES.length - 1 && (r -= this.cur.gates[g]) > 0) g++;
         this.left[cv][LAY[(Q[e] & 255) >> 3]]--; this.spawn(Q.pop(), x, y, g, this.cur.hp); this.spawnAcc--;
       }
     }
-    this.spawnAcc = Math.min(this.spawnAcc, 40);
+    this.spawnAcc = Math.min(this.spawnAcc, 240);
     // les traînards s'énervent : le vent et le givre ne peuvent pas les bloquer pour toujours
     if (this.state === 'wave' && !this.queue.length) this.lateT += dt; else this.lateT = 0;
     this.rage = Math.max(0, Math.min(1, (this.lateT - this.travel * .8 - 6 - Math.min(14, this.walls.length * 3)) / 20));
     if (this.lateT > this.travel * 3 + 100) for (let i = 0; i < this.n; i++) if (this.HP[i] > 0 && (this.TY[i] !== 6 || this.lateT > this.travel * 5 + 200)) this.leak(i, this.GA[i]);   // garde-fou : une vague finit toujours
-    this.grid(); if (this.dirty > 0) this.solve(9000);
-    this.fluid(dt); this.status(dt);
+    this.grid(); if (this.tick % 40 === 0) this.tidy(); if (this.dirty > 0) this.solve(9000);
+    this.flowStep(dt);
+  }
+  stepB() {
+    const dt = DT; this.bodies(); this.status(dt);
     this.wallsStep(dt); this.skyStep(dt);
     for (const t of this.towers) this.towerStep(t, dt); this.unitsStep(dt);
     this.shotsStep(dt); this.zonesStep(dt);
@@ -264,16 +275,17 @@ class Sim {
     const { svx, svy, scn } = this; for (let k = 0; k < nu; k++) { const c = used[k]; if (c <= GW || c >= NC - GW - 1) { scn[c] = 0; continue; } let x = 0, y = 0, m = 0; for (let j = c - GW; j <= c + GW; j += GW) for (let q = j - 1; q <= j + 1; q++) { x += gvx[q]; y += gvy[q]; m += cnt[q]; } svx[c] = x; svy[c] = y; scn[c] = m; }
   }
 
-  fluid(dt) {
+  flowStep(dt) {
     const { UP } = this, { X, Y, VX, VY, R, TY, GA, AGE, SL, ST, SP, PH, FE, PE, EG, FM, cell, cs, ord, rho, gvx, gvy, cnt, n } = this;
     const FXs = this.FX, FYs = this.FY, t = this.time, FSs = this.FS, { svx, svy, scn } = this, P = v => v * .3 + (v > .5 ? v - .5 : 0);   // même clairsemée, la foule s'étale ; serrée, elle pousse
+    // remous : ils dépendent du lieu et de l'heure, des voisins tournent donc ensemble ; calculés par carreaux de 40 px
+    const EW = (GW >> 2) + 2, EH = (GH >> 2) + 2, ed = this.ed || (this.ed = new Float32Array(EW * EH)); for (let y = 0; y < EH; y++) for (let x = 0; x < EW; x++) { const X = x * 4 * C, Y = y * 4 * C; ed[y * EW + x] = .34 * Math.sin(X * .0105 + t * .55 + 1.6 * Math.sin(Y * .0125 - t * .33)); }
     for (let i = 0; i < n; i++) {
       const x = X[i], y = Y[i], c = cell[i], g = GA[i], big = TY[i] === 6, lay = LAY[FM[i]], fly = lay > 0; AGE[i] += dt;
       let gx = x / C, gy = y / C; gx = gx < 0 ? 0 : gx > GW - 1.001 ? GW - 1.001 : gx; gy = gy < 0 ? 0 : gy > GH - 1.001 ? GH - 1.001 : gy;
       const ix = gx | 0, iy = gy | 0, ux = gx - ix, uy = gy - iy, k = iy * GW + ix, w0 = (1 - ux) * (1 - uy), w1 = ux * (1 - uy), w2 = (1 - ux) * uy, w3 = ux * uy, A = FXs[g], B = FYs[g];
       let fx = A[k] * w0 + A[k + 1] * w1 + A[k + GW] * w2 + A[k + GW + 1] * w3, fy = B[k] * w0 + B[k + 1] * w1 + B[k + GW] * w2 + B[k + GW + 1] * w3;
-      // remous : ils dépendent du lieu et de l'heure, des voisins tournent donc ensemble
-      const a = .34 * Math.sin(x * .0105 + t * .55 + 1.6 * Math.sin(y * .0125 - t * .33)) + (fly ? .22 : .07) * Math.sin(t * .7 + PH[i]), ca = 1 - a * a * .5, sa = a - a * a * a / 6; const tx = fx * ca - fy * sa; fy = fx * sa + fy * ca; fx = tx;
+      const qx = gx * .25, qy = gy * .25, jx = qx | 0, jy = qy | 0, hx = qx - jx, hy = qy - jy, e = jy * EW + jx, a = (ed[e] * (1 - hx) + ed[e + 1] * hx) * (1 - hy) + (ed[e + EW] * (1 - hx) + ed[e + EW + 1] * hx) * hy + (fly ? .22 * Math.sin(t * .7 + PH[i]) : 0), ca = 1 - a * a * .5, sa = a - a * a * a / 6; const tx = fx * ca - fy * sa; fy = fx * sa + fy * ca; fx = tx;
       // un isolé arrêté dans une eau morte reprend quelques secondes le chemin le plus court
       if (EG[i] < 0) {
         EG[i] = Math.min(0, EG[i] + dt); const D = this.D[g]; let b = D[c], q = -1;
@@ -292,6 +304,9 @@ class Sim {
       let vx = VX[i] + ax * dt, vy = VY[i] + ay * dt; const v = vx * vx + vy * vy; if (v > 108900) { const l = 330 / Math.sqrt(v); vx *= l; vy *= l; }
       VX[i] = vx; VY[i] = vy; X[i] = x + vx * dt; Y[i] = y + vy * dt;
     }
+  }
+  bodies() {
+    const { X, Y, VX, VY, R, PE, FM, cell, cs, ord, n } = this;
     // séparation des corps : copies triées par case (mémoire contiguë), chaque paire vue une seule fois
     if (!this.so) this.so = [0, 1, 2, 3, 4, 5, 6].map(() => new Float32Array(MAXN));
     const [sx, sy, su, sv, sr, sm, sf] = this.so;
@@ -299,7 +314,7 @@ class Sim {
     const row = (a, k, e, big) => {
       const ri = sr[a], mi = sm[a], fl = sf[a]; let x = sx[a], y = sy[a], u = su[a], v = sv[a];
       for (; k < e; k++) {
-        if (sf[k] !== fl) continue; const rj = sr[k]; if (big ? rj > ri || (rj === ri && k <= a) : rj > 4.05) continue;
+        if (sf[k] !== fl) continue; const rj = sr[k]; if (big ? rj > ri || (rj === ri && k <= a) : rj > 2.52) continue;
         const dx = sx[k] - x, dy = sy[k] - y, m = ri + rj, d2 = dx * dx + dy * dy;
         if (d2 >= m * m || d2 < 1e-6) continue;
         const d = Math.sqrt(d2), o = (m - d) * .42 / d, w = sm[k] / (mi + sm[k]), b = 1 - w, q = o * 9;
@@ -310,11 +325,11 @@ class Sim {
     };
     for (let a = 0; a < n; a++) {
       const c = cell[ord[a]], ri = sr[a], cx = c % GW, cy = (c / GW) | 0;
-      if (ri <= 4.05) {
+      if (ri <= 2.52) {
         const x1 = cx < GW - 1 ? 1 : 0; row(a, a + 1, cs[c + x1 + 1], false);
         if (cy < GH - 1) row(a, cs[c + GW - (cx > 0 ? 1 : 0)], cs[c + GW + x1 + 1], false);
       } else {
-        const rg = Math.ceil((ri + 5.5) / C), y0 = Math.max(0, cy - rg), y1 = Math.min(GH - 1, cy + rg), x0 = Math.max(0, cx - rg), x1 = Math.min(GW - 1, cx + rg);
+        const rg = Math.ceil((ri + 3.4) / C), y0 = Math.max(0, cy - rg), y1 = Math.min(GH - 1, cy + rg), x0 = Math.max(0, cx - rg), x1 = Math.min(GW - 1, cx + rg);
         for (let yy = y0; yy <= y1; yy++) row(a, cs[yy * GW + x0], cs[yy * GW + x1 + 1], true);
       }
     }
@@ -334,31 +349,31 @@ class Sim {
   leak(i, g) {
     this.HP[i] = -1; this.leaks++;
     // une grosse vague fait moins mal par orc : on perd petit à petit, pas d'un coup
-    this.hp -= this.H.dmg * TYPES[this.TY[i]].dmg * (1 + this.breach) * (this.TY[i] === 6 ? 1 : Math.min(1, Math.sqrt(110 / Math.max(110, this.cur ? this.cur.count : 110)))); this.breach = Math.min(1.2, this.breach + .01);
+    const boss = this.TY[i] === 6, m = boss ? 1 : this.mass(); this.hp -= this.H.dmg * TYPES[this.TY[i]].dmg * (1 + this.breach) * m * (boss ? 1 : Math.min(1, Math.sqrt(110 / Math.max(110, this.cur ? this.cur.ref : 110)))); this.breach = Math.min(1.2, this.breach + .01 * m);
     this.fx.push({ k: 'leak', x: GATES[g].x, y: GATES[g].y, g });
     if (this.budget > 0) for (const t of this.towers) this.fire(t, 'leak', t.x, t.y, 0, true);
   }
 
   status(dt) {
-    const { BU, BD, SL, AC, AD, ST, MK, PE, FL, HP, TY, X, Y, SRC, n } = this, pulse = this.tick % 12 === 0;
+    const { BU, BD, SL, AC, AD, ST, MK, PE, FL, HP, TY, X, Y, SRC, n } = this, tk = this.tick % 6, UID = this.UID, ns = this.nsh || 0; let sh = 0;
     for (let i = 0; i < n; i++) {
       if (FL[i] > 0) FL[i] -= dt; if (MK[i] > 0) MK[i] -= dt; if (ST[i] > 0) ST[i] -= dt; if (PE[i] > 0) PE[i] -= dt; if (SL[i] > 0) SL[i] -= dt;
-      if (pulse && HP[i] > 0) {
+      if (HP[i] > 0 && (BU[i] > 0 || AC[i] > 0) && UID[i] % 6 === tk) {
         if (BU[i] > 0) this.hurt(i, BD[i] * .2, this.byId(SRC[i]), 9, 1);
         if (AC[i] > 0 && HP[i] > 0) this.hurt(i, AD[i] * .2, this.byId(SRC[i]), 9, 1);
       }
       if (BU[i] > 0) BU[i] -= dt; if (AC[i] > 0) AC[i] -= dt;
     }
-    if (this.tick % 30 === 0) for (let i = 0; i < n; i++) if (TY[i] === 5 && HP[i] > 0 && ST[i] <= 0) {
+    if (this.tick % 15 === 0) { for (let i = 0; i < n; i++) if (TY[i] === 5 && HP[i] > 0 && ST[i] <= 0 && ++sh && this.rng() * ns < 24) {
       this.fx.push({ k: 'ring', x: X[i], y: Y[i], r: 44, c: '#8dff7a', a: .35 });
       this.near(X[i], Y[i], 44, j => { HP[j] = Math.min(this.MH[j], HP[j] + this.MH[j] * .05); });
-    }
+    } this.nsh = sh; }
   }
 
   nearGate(i) { return this.dist(i) < 650; }
   // chemin restant jusqu'à sa porte ; un volant va tout droit, un peu en priorité
   dist(i) { return this.D[this.GA[i]][this.cell[i]]; }
-  byId(id) { if (id < 0) return null; for (const t of this.towers) if (t.id === id) return t; return null; }
+  byId(id) { if (id < 0) return null; const l = this.lastT; if (l && l.id === id && this.towers[this.lastK] === l) return l; for (let k = 0; k < this.towers.length; k++) if (this.towers[k].id === id) { this.lastK = k; return this.lastT = this.towers[k]; } return null; }
   near(x, y, r, fn) {
     const { cs, ord, X, Y, R, HP } = this, r2 = r + 6;
     const x0 = Math.max(0, ((x - r2) / C) | 0), x1 = Math.min(GW - 1, ((x + r2) / C) | 0), y0 = Math.max(0, ((y - r2) / C) | 0), y1 = Math.min(GH - 1, ((y + r2) / C) | 0);
@@ -369,42 +384,57 @@ class Sim {
     }
     return c;
   }
-  push(i, dx, dy, f) { const d = Math.hypot(dx, dy) || 1, m = this.TY[i] === 6 ? .08 * (1 - this.rage) : (this.R[i] > 6 ? .45 : 1) * (this.PE[i] > 0 ? .1 : 1) * (1 - this.rage); this.VX[i] += dx / d * f * m; this.VY[i] += dy / d * f * m; }
+  push(i, dx, dy, f) { const d = Math.hypot(dx, dy) || 1, m = this.TY[i] === 6 ? .08 * (1 - this.rage) : (this.R[i] > 4 ? .45 : 1) * (this.PE[i] > 0 ? .1 : 1) * (1 - this.rage); this.VX[i] += dx / d * f * m; this.VY[i] += dy / d * f * m; }
 
   // depth : 0 = tir direct, 1+ = effet déclenché, 9 = dégâts sur la durée. raw = ignore l'armure
-  hurt(i, amt, t, depth, raw) {
-    const HP = this.HP; if (HP[i] <= 0) return false;
+  // solo : le coup visait un seul monstre. Dans une horde `1 / m` fois plus nombreuse il en emporte d'autant plus, du plus proche au plus loin ;
+  // un effet de zone touche déjà plus de monde et ne gagne que `kn`.
+  hurt(i, amt, t, depth, raw, solo) {
+    const HP = this.HP; if (HP[i] <= 0) return false; const boss = this.TY[i] === 6, m = this.mass(); if (!boss) amt *= solo ? 1 / m : this.zk;
     if (t) for (const cd of t.tcond) if (CONDS[cd.id].h(i, this)) amt *= 1 + cd.v;
     if (depth < 2 && this.UP[i] <= 0 && this.FM[i] === TAUPE) amt *= .35;   // enterré : seuls les explosions, les flaques et les effets le touchent vraiment
     if (this.MK[i] > 0) amt *= 1.35; if (this.SL[i] > 0 && this.FM[i] === DEMON) amt *= 1.35;
-    if (depth > 0 && depth < 9 && ++this.aoe > 14) amt *= .4;
+    if (depth > 0 && depth < 9 && !solo && ++this.aoe > 14 / m) amt *= .4;
     if ((this.AGE[i] < 1.3 && this.lateT === 0 || ABRI[this.cell[i]]) && this.TY[i] !== 6 && depth < 9) amt *= .12;   // à l'abri de la grotte   // un sort s'essouffle dans une foule trop dense
     if (this.TY[i] === 2 && !raw && this.AC[i] <= 0) amt = Math.max(amt * .35, amt - TYPES[2].armor * this.armorScale());
-    if (t) { t.dealt += Math.min(amt, HP[i]); this.SRC[i] = t.id; }
+    const h0 = HP[i]; if (t) { t.dealt += Math.min(amt, h0) * (boss ? 1 : m); this.SRC[i] = t.id; }
     HP[i] -= amt; this.FL[i] = .09;
-    if (HP[i] > 0) { if (t && depth < 2 && this.R[i] > 6) this.fire(t, 'big', this.X[i], this.Y[i], depth); return false; }
-    this.die(i, t, depth); return true;
+    if (HP[i] > 0) { if (t && depth < 2 && (boss || this.TY[i] === 4)) this.fire(t, 'big', this.X[i], this.Y[i], depth, 0, boss ? 1 : m); return false; }
+    const x = this.X[i], y = this.Y[i]; this.die(i, t, depth); if (solo && !boss && amt > h0) this.spill(x, y, amt - h0, t); return true;
   }
+  // le reste du coup creuse un trou dans la foule autour du point touché
+  spill(x, y, rest, t) {
+    const { HP } = this, m = this.mass(); let r0 = -1;
+    for (const r of [7, 13, 20, 28, 38, 50]) {
+      this.near(x, y, r, (j, dx, dy) => {
+        if (rest <= 0) return false; if (this.TY[j] === 6 || dx * dx + dy * dy <= r0 || ABRI[this.cell[j]] || this.AGE[j] < 1.3 && this.lateT === 0) return;
+        const h = HP[j], d = Math.min(h, rest); rest -= d; HP[j] -= d; this.FL[j] = .09; if (t) { t.dealt += d * m; this.SRC[j] = t.id; } if (HP[j] <= 1e-4) { HP[j] = 0; this.die(j, t, 2); }
+      });
+      if (rest <= 0) return; r0 = r * r;
+    }
+  }
+  // poids d'un monstre de la vague en cours : une vague vaut toujours `ref` monstres d'autrefois, quel que soit leur nombre
+  mass() { return this.cur ? this.cur.m : 1; }
   // toute la vague tuée rapporte kill0 + kill1 par vague, quel que soit le nombre de monstres
   goldMul() { return (BAL.kill0 + BAL.kill1 * this.wave) * this.H.gold * this.eco / Math.max(1, this.cur ? this.cur.pay : 1) * (this.wx && WEATHER[this.wx.k].gold || 1); }
   armorScale() { return Math.pow(1.1, Math.max(0, this.wave - 1)); }
   die(i, t, depth) {
     const x = this.X[i], y = this.Y[i], ty = this.TY[i], T = TYPES[ty]; this.kills++;
-    this.gold += T.gold * this.goldMul() * (t ? Math.min(2, t.st.gold) : 1);
+    this.gold += T.gold * (ty === 6 ? 1 : this.mass()) * this.goldMul() * (t ? Math.min(2, t.st.gold) : 1);
     this.fx.push({ k: 'die', x, y, ty, fm: this.FM[i], vx: this.VX[i], vy: this.VY[i], fz: this.SL[i] > 0, bu: this.BU[i] > 0, ug: this.UP[i] <= 0 });
     const fm = this.FM[i]; const rise = (fm === MORT ? .2 : 0) + (this.wx && WEATHER[this.wx.k].rise || 0); if (rise && this.AGE[i] > 1 && ty < 5 && this.PE[i] <= 0 && this.rng() < rise) { this.sq.push([ty === 3 ? fm * 8 : ty + fm * 8, x, y, this.GA[i], this.cur ? this.cur.hp * .5 : 1, .5]); this.fx.push({ k: 'rise', x, y }); }
     if (ty === 3) for (let k = 0; k < 4; k++) this.sq.push([fm * 8, x + (this.rng() - .5) * 7, y + (this.rng() - .5) * 7, this.GA[i], this.cur ? this.cur.hp * .8 : 1, 1]);
     if (this.units.length && this.graves.length < 6) this.graves.push([x, y]);
-    if (!t) return; t.kills++; if (t.kills >= t.goal) { t.goal = t.goal * 3 + 100; t.medals++; this.fx.push({ k: 'medal', x: t.x, y: t.y }); }
+    const m = ty === 6 ? 1 : this.mass(); if (!t) return; t.kills++; t.kw += m; if (t.kw >= t.goal) { t.goal = t.goal * 3 + 100; t.medals++; this.fx.push({ k: 'medal', x: t.x, y: t.y }); }
     const d = depth === 9 ? 0 : depth;
     if (d > 1) return;
-    this.fire(t, 'kill', x, y, d);
-    if (this.BU[i] > 0) this.fire(t, 'killBurn', x, y, d);
-    if (this.SL[i] > 0) this.fire(t, 'killSlow', x, y, d);
-    if (this.AC[i] > 0) this.fire(t, 'killAcid', x, y, d);
-    if (this.ST[i] > 0) this.fire(t, 'killStun', x, y, d);
-    if (this.rho[this.cell[i]] > .5) this.fire(t, 'crowd', x, y, d);
-    if (this.nearGate(i)) this.fire(t, 'last', x, y, d);
+    this.fire(t, 'kill', x, y, d, 0, m);
+    if (this.BU[i] > 0) this.fire(t, 'killBurn', x, y, d, 0, m);
+    if (this.SL[i] > 0) this.fire(t, 'killSlow', x, y, d, 0, m);
+    if (this.AC[i] > 0) this.fire(t, 'killAcid', x, y, d, 0, m);
+    if (this.ST[i] > 0) this.fire(t, 'killStun', x, y, d, 0, m);
+    if (this.rho[this.cell[i]] > .5) this.fire(t, 'crowd', x, y, d, 0, m);
+    if (this.nearGate(i)) this.fire(t, 'last', x, y, d, 0, m);
   }
 
   // états + réactions entre éléments
@@ -414,8 +444,14 @@ class Sim {
   acid(i, dps, s, t) { this.AD[i] = Math.max(this.AC[i] > 0 ? this.AD[i] : 0, dps); this.AC[i] = Math.max(this.AC[i], s); if (t) this.SRC[i] = t.id; }
   stun(i, s) { if (this.FM[i] === TAUPE && s > .3) this.UP[i] = Math.max(this.UP[i], 2.5); this.ST[i] = Math.max(this.ST[i], (this.TY[i] === 6 ? .25 : 1) * s); }
 
+  // range les monstres en mémoire comme sur la carte : les voisins se suivent, la foule se calcule bien plus vite
+  tidy() {
+    const { ord, cell, n } = this, F = this.fields; if (!F || n < 3000) return; if (!this.tmp4) { this.tmp4 = new ArrayBuffer(MAXN * 4); }
+    for (const a of [...F, cell]) { const t = new a.constructor(this.tmp4, 0, n); for (let k = 0; k < n; k++) t[k] = a[ord[k]]; a.set(t); }
+    for (let k = 0; k < n; k++) ord[k] = k;
+  }
   compact() {
-    const F = [this.X, this.Y, this.VX, this.VY, this.HP, this.MH, this.R, this.AGE, this.FL, this.BU, this.BD, this.SL, this.AC, this.AD, this.ST, this.MK, this.PH, this.SP, this.FE, this.PE, this.UP, this.RX, this.RY, this.RG, this.RF, this.EG, this.FM, this.TY, this.GA, this.SRC, this.UID];
+    const F = this.fields || (this.fields = [this.X, this.Y, this.VX, this.VY, this.HP, this.MH, this.R, this.AGE, this.FL, this.BU, this.BD, this.SL, this.AC, this.AD, this.ST, this.MK, this.PH, this.SP, this.FE, this.PE, this.UP, this.RX, this.RY, this.RG, this.RF, this.EG, this.FM, this.TY, this.GA, this.SRC, this.UID]);
     for (let i = 0; i < this.n;) if (this.HP[i] <= 0) { const l = --this.n; if (l !== i) for (const a of F) a[i] = a[l]; } else i++;
   }
 
@@ -432,7 +468,7 @@ class Sim {
   place(x, y, free, arme, dir) {
     if (!this.L.cap || !ARMES[arme] || !ARMES[arme].form) arme = null; const A = arme && ARMES[arme], c = this.cost(arme); if (A && dir === undefined) dir = this.face(x, y); if (!free && A && !this.aimOk(x, y, arme, dir)) return null; if (!free && (this.gold < c || !this.canPlace(x, y))) return null;
     if (!free) this.gold -= c;
-    const t = { id: this.tid++, arme, dir: dir || 0, sty: A ? A.sty : null, skins: [], pal: 0, dna: Math.floor(this.rng() * 1e9), x, y, form: 'boulet', high: highAt(x, y), lvl: 1, ups: [], ess: [], made: [], goal: 200, medals: 0, bought: 0, hands: {}, inv: c, ang: 0, cd: .2, mode: 'first', kills: 0, dealt: 0, shotN: 0, frz: 0, timers: {}, anim: 0, neigh: 0, tcond: [], dcond: [], procs: {} };
+    const t = { id: this.tid++, arme, dir: dir || 0, sty: A ? A.sty : null, skins: [], pal: 0, dna: Math.floor(this.rng() * 1e9), x, y, form: 'boulet', high: highAt(x, y), lvl: 1, ups: [], ess: [], made: [], goal: 200, kw: 0, medals: 0, bought: 0, hands: {}, inv: c, ang: 0, cd: .2, mode: 'first', kills: 0, dealt: 0, shotN: 0, frz: 0, timers: {}, anim: 0, neigh: 0, tcond: [], dcond: [], procs: {} };
     this.towers.push(t); this.refresh(); return t;
   }
   sell(t) { this.gold += Math.round(t.inv * .7); this.towers.splice(this.towers.indexOf(t), 1); this.refresh(); }
@@ -551,12 +587,12 @@ class Sim {
       case 'fan':
         cone(B.arc + (S.count - 1) * .16, (j, dx, dy) => { hits++; const d = Math.hypot(dx, dy); this.push(j, Math.cos(ang) + dx / d, Math.sin(ang) + dy / d, S.knock * (1.25 - d / S.range * .7)); hitf(j, 1); });
         this.fx.push({ k: 'wind', w: t, c: t.col, x: t.x, y: t.y, a: ang, r: S.range, arc: B.arc }); break;
-      case 'chain': for (let k = 0; k < S.count; k++) hits += this.chain(t, t.x, t.y - 12, k ? -1 : i, S.pierce, dmg, 0, .05, S.range, t.col); break;
+      case 'chain': for (let k = 0; k < S.count; k++) hits += 1 / this.mass() * this.chain(t, t.x, t.y - 12, k ? -1 : i, S.pierce, dmg, 0, .05, S.range, t.col); break;
       case 'beam':
         for (let k = 0; k < S.count; k++) {
           const a = ang + (k ? (k % 2 ? 1 : -1) * Math.ceil(k / 2) * .16 : 0), L = S.range * 1.1, cx = Math.cos(a), cy = Math.sin(a), w = 5 * Math.sqrt(S.area), hit = [];
           this.near(t.x + cx * L / 2, t.y + cy * L / 2, L / 2, j => { const dx = this.X[j] - t.x, dy = this.Y[j] - t.y, u = dx * cx + dy * cy; if (u > 0 && u < L && Math.abs(dx * cy - dy * cx) < w + this.R[j]) hit.push([u, j]); });
-          hit.sort((p, q) => p[0] - q[0]); for (const h of hit.slice(0, S.pierce)) { hits++; hitf(h[1], 1); }
+          hit.sort((p, q) => p[0] - q[0]); for (const h of hit.slice(0, S.pierce)) { hits += 1 / this.mass(); this.strike(t, h[1], dmg, 1); }
           this.fx.push({ k: 'beam', t, x: t.x + cx * 16, y: t.y + cy * 16 - 4, x2: t.x + cx * L, y2: t.y + cy * L, c: t.col, w: w * 1.6 });
         } break;
       case 'hole':
@@ -569,7 +605,7 @@ class Sim {
   // Arme orientée : elle ne s'arrête jamais et ne vise personne, tout dépend de l'endroit où elle est posée
   steady(t, B, S, dt) {
     t.cd += 1 / S.rate; if (t.cd < 0) t.cd = 0; const dmg = S.dmg * this.dyn(t, 'dmg'); t.ang = t.dir; t.shotN++; let hits = 0, hx = t.x, hy = t.y, hj = -1;
-    const seen = this.seenAt || (this.seenAt = new Uint32Array(MAXN)), hit = j => { const f = B.feu && this.BU[j] > 0 ? 1 + B.feu : 1; if (this.rng() * ++hits < 1) { hj = this.UID[j]; hx = this.X[j]; hy = this.Y[j]; } this.strike(t, j, dmg * f); };
+    const seen = this.seenAt || (this.seenAt = new Uint32Array(MAXN)), hit = j => { const f = B.feu && this.BU[j] > 0 ? 1 + B.feu : 1; if (this.rng() * ++hits < 1) { hj = this.UID[j]; t.hi = j; hx = this.X[j]; hy = this.Y[j]; } this.strike(t, j, dmg * f); };
     if (B.kind === 'laser') { const w = B.w * Math.sqrt(S.area); for (const p of t.rays || []) { const no = this.stampN = (this.stampN || 0) + 1; for (let k = 1; k < p.length; k++) { const [ax, ay] = p[k - 1], dx = p[k][0] - ax, dy = p[k][1] - ay, L = Math.hypot(dx, dy) || 1; for (let s = 0; s <= L; s += 20) this.near(ax + dx * s / L, ay + dy * s / L, 14 + w, j => { if (seen[j] === no) return; if (Math.abs((this.X[j] - ax) * dy - (this.Y[j] - ay) * dx) / L > w + this.R[j]) return; seen[j] = no; hit(j); }); } } }
     else {
       const arc = B.arc * Math.sqrt(S.area) + (S.count - 1) * .13, c = Math.cos(t.dir), s = Math.sin(t.dir); this.near(t.x, t.y, S.range, (j, dx, dy) => { const u = dx * c + dy * s; if (u > 0 && Math.abs(dy * c - dx * s) < u * Math.tan(arc) + 6 && this.clearTo(t, this.X[j], this.Y[j])) hit(j); });
@@ -581,18 +617,19 @@ class Sim {
   // les flammes ne passent pas à travers la roche : une fois sorties, elles s'arrêtent à la première paroi
   clearTo(t, x, y) { const d = Math.hypot(x - t.x, y - t.y), n = Math.ceil(d / 14); let open = false; for (let k = 1; k < n; k++) { const v = bil(SDF, t.x + (x - t.x) * k / n, t.y + (y - t.y) * k / n); if (v > 4) open = true; else if (open && v < -8) return false; } return true; }
   // la cible d'un pouvoir : pour une arme orientée, un monstre qu'elle vient de toucher
-  aim(t) { if (!FORMS[t.form].fix) return this.target(t, t.st.range); if (!(t.hj >= 0)) return -1; for (let i = 0; i < this.n; i++) if (this.UID[i] === t.hj) return this.HP[i] > 0 ? i : -1; return -1; }
+  aim(t) { if (!FORMS[t.form].fix) return this.target(t, t.st.range); if (!(t.hj >= 0)) return -1; const i = t.hi; return i < this.n && this.UID[i] === t.hj && this.HP[i] > 0 ? i : -1; }
   leash(t) { return t.arme ? Math.min(240, t.st.range) : t.st.range; }   // ses créatures restent près d'elle
   multi(t, hits, x, y) {
     const l = t.procs.multi; if (!l) return; if (t.multiT > this.time) return;
-    for (const p of l) if (hits >= p.n) { t.multiT = this.time + .7 / t.st.luck; this.effect(t, p, x, y, 1, 1); }
+    for (const p of l) if (hits * this.mass() * BAL.mult >= p.n) { t.multiT = this.time + .7 / t.st.luck; this.effect(t, p, x, y, 1, 1); }
   }
   // touche directe d'une tourelle (critique + déclencheurs)
-  strike(t, j, dmg) {
+  strike(t, j, dmg, solo) {
+    const w = solo ? 1 : this.mass();
     const m = this.roll(t), x = this.X[j], y = this.Y[j];
-    if (m > 1) { if (this.fx.length < 300) this.fx.push({ k: 'crit', x, y }); this.fire(t, 'crit', x, y, 0); }
-    if (t.nat.length && this.zones.length && !(t.rxT > this.tick)) { t.rxT = this.tick + 9; this.spark(t.nat, x, y, 10, t); }
-    this.touch(t, j); this.fire(t, 'hit', x, y, 0); this.hurt(j, dmg * m, t, 0);
+    if (m > 1) { if (this.fx.length < 300) this.fx.push({ k: 'crit', x, y }); this.fire(t, 'crit', x, y, 0, 0, w); }
+    if (t.nat.length && this.zones.length && !(t.rxT > this.tick)) { t.rxT = this.tick + 5; this.spark(t.nat, x, y, 10, t); }
+    this.touch(t, j); this.fire(t, 'hit', x, y, 0, 0, w); this.hurt(j, dmg * m, t, 0, 0, solo);
   }
   // altérations dues aux essences du canon
   touch(t, j) {
@@ -611,7 +648,7 @@ class Sim {
       if (b < 0) break; seen.add(b); px = this.X[b]; py = this.Y[b]; pts.push([px, py]); c++;
       const wet = this.SL[b] > 0; if (wet && n < 24) n += .5;                 // le givre conduit la foudre
       if (stun) this.stun(b, stun);
-      if (depth) this.hurt(b, dmg * (wet ? 1.3 : 1), t, depth); else this.strike(t, b, dmg * (wet ? 1.3 : 1));
+      if (depth) this.hurt(b, dmg * (wet ? 1.3 : 1), t, depth, 0, 1); else this.strike(t, b, dmg * (wet ? 1.3 : 1), 1);
     }
     if (c) this.fx.push({ k: 'bolt', pts, c: col, t: depth ? null : t }); return c;
   }
@@ -626,7 +663,7 @@ class Sim {
     this.near(x, y, r, (j, dx, dy) => {
       h++; const d = Math.hypot(dx, dy); if (knock) this.push(j, dx, dy, knock * (1.3 - d / r));
       let k = 1 - .35 * d / r; if (this.AC[j] > 0 && this.BU[j] > 0) { k *= 1.8; }   // acide + feu : mélange explosif
-      if (depth) this.hurt(j, dmg * k * m, t, depth); else { if (t) { this.touch(t, j); this.fire(t, 'hit', this.X[j], this.Y[j], 0); } this.hurt(j, dmg * k * m, t, 0); }
+      if (depth) this.hurt(j, dmg * k * m, t, depth); else { if (t) { this.touch(t, j); this.fire(t, 'hit', this.X[j], this.Y[j], 0, 0, this.mass()); } this.hurt(j, dmg * k * m, t, 0); }
     });
     if (m > 1) this.fire(t, 'crit', x, y, 0);
     this.fx.push({ k: 'boom', x, y, r, c: col || '#ff9a3c' }); return h;
@@ -646,12 +683,12 @@ class Sim {
           if (j >= 0) { const a = Math.atan2(this.Y[j] - s.y, this.X[j] - s.x), d = Math.atan2(Math.sin(a - s.a), Math.cos(a - s.a)); s.a += Math.max(-9 * dt, Math.min(9 * dt, d)); s.vx = Math.cos(s.a) * 300; s.vy = Math.sin(s.a) * 300; }
         }
         s.x += s.vx * dt; s.y += s.vy * dt;
-        if (alive) this.near(s.x, s.y, 4, j => {
+        const hl = Math.hypot(s.vx, s.vy) * dt * .5; if (alive) this.near(s.x - s.vx * dt * .5, s.y - s.vy * dt * .5, hl + 5, j => {   // tout le trajet du pas, pas seulement son arrivée
           if (s.hit.includes(this.UID[j])) return;
           if (s.k === 'bomb') { alive = false; const h = this.explode(s.x, s.y, t.st.splash, s.dmg, t, 0, t.st.knock, t.col); this.multi(t, h, s.x, s.y); return false; }
-          if (s.k === 'missile') { alive = false; this.explode(s.x, s.y, 17, s.dmg, t, s.depth, 60, s.c); return false; }
+          if (s.k === 'missile') { alive = false; this.hurt(j, s.dmg, t, Math.max(1, s.depth), 0, 1); this.fx.push({ k: 'boom', x: s.x, y: s.y, r: 24, c: s.c || '#ff9a3c' }); return false; }
           s.hit.push(this.UID[j]); this.push(j, s.vx, s.vy, 22 * t.st.kmul);
-          if (s.depth) this.hurt(j, s.dmg, t, s.depth); else { this.strike(t, j, s.dmg); if (s.hit.length > 4) this.multi(t, s.hit.length, s.x, s.y); }
+          if (s.depth) this.hurt(j, s.dmg, t, s.depth, 0, 1); else { this.strike(t, j, s.dmg, 1); if (s.hit.length > 4) this.multi(t, s.hit.length / this.mass(), s.x, s.y); }
           if (--s.pierce < 0) { alive = false; return false; }
         });
       }
@@ -660,11 +697,11 @@ class Sim {
     S.length = w;
   }
 
-  zone(k, x, y, r, s, dps, t, depth, col, vx = 0, vy = 0) { r = Math.min(r, 98); if (this.zones.length > 44) this.zones.shift(); this.zones.push({ k, x, y, r, life: s, T: s, dps, t: t ? t.id : -1, depth, c: col, vx, vy, tk: Math.floor(this.rng() * 12) }); }
+  zone(k, x, y, r, s, dps, t, depth, col, vx = 0, vy = 0) { r = Math.min(r, 98); if (this.zones.length > 44) this.zones.shift(); this.zones.push({ k, x, y, r, life: s, T: s, dps, t: t ? t.id : -1, depth, c: col, vx, vy, tk: Math.floor(this.rng() * 6) }); }
   zonesStep(dt) {
     let w = 0; const Z = this.zones.slice(); this.zones.length = 0; const out = this.zones;
     for (const z of Z) {
-      this.aoe = 0; let lit = 0; z.life -= dt; z.tk++; const t = this.byId(z.t), pulse = z.tk % 12 === 0, dps = z.dps;
+      this.aoe = 0; let lit = 0; z.life -= dt; z.tk++; const t = this.byId(z.t), pulse = z.tk % 6 === 0, dps = z.dps;
       if (z.rx > 0) z.rx -= dt; if (z.vx || z.vy) { z.x += z.vx * dt; z.y += z.vy * dt; }
       const pull = z.k === 'vortex' ? 1 : z.k === 'tornado' || z.k === 'firenado' ? .75 : 0;
       if (pull) {
@@ -681,7 +718,7 @@ class Sim {
           case 'lava': this.burn(j, dps, 1.5, t); this.slow(j, .3); this.hurt(j, dps * .35, t, 2, 1); break;
           case 'acid': this.acid(j, dps, 1.2, t); break;
           case 'oil': this.slow(j, .5); if (dps) this.hurt(j, dps * .2, t, 2); if (this.BU[j] > 0) lit = 1; break;
-          case 'ice': this.slow(j, 1); if (z.tk % 48 < 12) this.stun(j, .3); if (dps) this.hurt(j, dps * .2, t, 2); break;
+          case 'ice': this.slow(j, 1); if (z.tk % 24 < 6) this.stun(j, .3); if (dps) this.hurt(j, dps * .2, t, 2); break;
           case 'water': { const c = this.cell[j], g = this.GA[j]; this.slow(j, .5); this.push(j, -this.FX[g][c], -this.FY[g][c], 26); this.hurt(j, dps * .2, t, 2); break; }
           case 'mud': this.slow(j, .7); this.VX[j] *= .6 + .4 * this.rage; this.VY[j] *= .6 + .4 * this.rage; this.hurt(j, dps * .2, t, 2); break;
           case 'thorn': this.slow(j, .3); this.hurt(j, dps * .3, t, 2); break;
@@ -693,7 +730,7 @@ class Sim {
       if (z.life > 0) out.push(z);
     }
     // deux flaques qui se touchent réagissent
-    if (this.tick % 12 === 0) for (let i = 0; i < out.length; i++) { const a = out[i], na = NAT_ZONE[a.k] || a.k === 'oil' && 'huile'; if (!na) continue; for (let j = 0; j < out.length; j++) { const b = out[j]; if (i === j || a.life <= 0 || b.life <= 0) continue; const q = (a.r + b.r) * .72; if ((a.x - b.x) ** 2 + (a.y - b.y) ** 2 < q * q) this.react(b, na, this.byId(a.t) || this.byId(b.t)); } }
+    if (this.tick % 6 === 0) for (let i = 0; i < out.length; i++) { const a = out[i], na = NAT_ZONE[a.k] || a.k === 'oil' && 'huile'; if (!na) continue; for (let j = 0; j < out.length; j++) { const b = out[j]; if (i === j || a.life <= 0 || b.life <= 0) continue; const q = (a.r + b.r) * .72; if ((a.x - b.x) ** 2 + (a.y - b.y) ** 2 < q * q) this.react(b, na, this.byId(a.t) || this.byId(b.t)); } }
   }
 
   // ---------- Réactions au sol (reactions.js) ----------
@@ -718,11 +755,11 @@ class Sim {
 
 
   // ---------- Moteur de déclenchement ----------
-  fire(t, trig, x, y, depth, rare) {
+  fire(t, trig, x, y, depth, rare, w = 1) {
     const l = t.procs[trig]; if (!l || depth > 1 || this.budget <= 0) return;
     const pc = depth ? .35 : trig === 'hit' || trig === 'crit' || trig === 'big' ? FORMS[t.form].proc : rare ? 1 / Math.max(1, this.towers.length * .5) : .75;
     const luck = t.st.luck * this.dyn(t, 'luck');
-    for (const p of l) if (this.rng() < p.p * pc * luck) { let px = x, py = y; if (rare) { const j = this.aim(t); if (j < 0) continue; px = this.X[j]; py = this.Y[j]; } this.effect(t, p, px, py, depth + 1, 1); }
+    for (const p of l) if (this.rng() < p.p * pc * luck * w) { let px = x, py = y; if (rare) { const j = this.aim(t); if (j < 0) continue; px = this.X[j]; py = this.Y[j]; } this.effect(t, p, px, py, depth + 1, 1); }
   }
   effect(t, p, x, y, depth, k) {
     if (this.budget-- <= 0) return; this.aoe = 0;
@@ -738,7 +775,7 @@ class Sim {
       case 'steam': this.near(x, y, r, (j, dx, dy) => { this.push(j, dx + bx * 20, dy + by * 20, 240 * t.st.kmul); this.stun(j, .4); this.hurt(j, d, t, depth, 1); }); this.fx.push({ k: 'geyser', x, y, r, c: col }); break;
       case 'petrify': this.near(x, y, r, j => { this.stun(j, s); if (this.TY[j] !== 6) this.PE[j] = Math.max(this.PE[j], s); this.hurt(j, d, t, depth); }); this.fx.push({ k: 'ring', x, y, r, c: '#d8d0c4', a: .9 }); break;
       case 'fear': this.near(x, y, r, j => { if (this.TY[j] !== 6) this.FE[j] = Math.max(this.FE[j], s); }); this.fx.push({ k: 'ring', x, y, r, c: col, a: .8 }); break;
-      case 'banish': { let q = p.cnt; this.near(x, y, r, j => { if (this.TY[j] === 6 || this.rage > .5 || this.BN > this.time) return; if (q-- <= 0) return false; this.fx.push({ k: 'puff', x: this.X[j], y: this.Y[j], c: col }); const c = CAVES[Math.floor(this.rng() * CAVES.length)]; this.X[j] = c.x + (this.rng() - .5) * 50; this.Y[j] = c.y + (this.rng() - .5) * 50; this.VX[j] = this.VY[j] = 0; this.AGE[j] = 0; }); this.fx.push({ k: 'ring', x, y, r, c: col, a: .9 }); break; }
+      case 'banish': { let q = Math.min(400, p.cnt / this.mass()); this.near(x, y, r, j => { if (this.TY[j] === 6 || this.rage > .5 || this.BN > this.time) return; if (q-- <= 0) return false; this.fx.push({ k: 'puff', x: this.X[j], y: this.Y[j], c: col }); const c = CAVES[Math.floor(this.rng() * CAVES.length)]; this.X[j] = c.x + (this.rng() - .5) * 50; this.Y[j] = c.y + (this.rng() - .5) * 50; this.VX[j] = this.VY[j] = 0; this.AGE[j] = 0; }); this.fx.push({ k: 'ring', x, y, r, c: col, a: .9 }); break; }
       case 'vortex': this.zone('vortex', x, y, r, s, d, t, depth, col); break;
       case 'oil': this.zone('oil', x, y, r, s, 0, t, depth, col); break;
       case 'repel': this.near(x, y, r, (j, dx, dy) => { this.push(j, dx + bx * 14, dy + by * 14, p.f * t.st.kmul); this.hurt(j, d, t, depth); }); this.fx.push({ k: 'ring', x, y, r, c: col, a: 1 }); break;
@@ -788,11 +825,11 @@ class Sim {
     L.length = w;
   }
   unitHit(u, t, U, j) {
-    const x = this.X[j], y = this.Y[j], d = this.unitDmg(t, u.k), area = fn => this.near(x, y, U.r, (i, dx, dy) => { if (fn) fn(i, dx, dy); this.hurt(i, d, t, 1); }); this.aoe = 0;
+    const x = this.X[j], y = this.Y[j], d = this.unitDmg(t, u.k), area = fn => this.near(x, y, U.r, (i, dx, dy) => { if (fn) fn(i, dx, dy); this.hurt(i, d, t, 1, 0, i === j); }); this.aoe = 0;
     switch (u.k) {
       case 'dragonnet': area(i => this.burn(i, d * .25, 1.5, t)); this.fx.push({ k: 'flame', c: U.col, x: u.x, y: u.y - 14, a: Math.atan2(y - u.y + 14, x - u.x), r: 62, arc: .4 }); break;
       case 'mage': this.chain(t, u.x + u.dir * 7, u.y - 16, j, 3, d, 1, 0, 120, U.col); if (this.HP[j] > 0) this.slow(j, 1.2); break;
-      case 'drone': this.fx.push({ k: 'beam', x: u.x, y: u.y - 14, x2: x, y2: y, c: U.col, w: 5 }); this.hurt(j, d, t, 1); break;
+      case 'drone': this.fx.push({ k: 'beam', x: u.x, y: u.y - 14, x2: x, y2: y, c: U.col, w: 5 }); this.hurt(j, d, t, 1, 0, 1); break;
       case 'necromancien': area(i => { this.MK[i] = Math.max(this.MK[i], 1.5); }); this.fx.push({ k: 'ring', x, y, r: U.r, c: U.col, a: .8 }); break;
       case 'outremonde': area(i => { if (this.TY[i] !== 6) this.FE[i] = Math.max(this.FE[i], .7); }); this.fx.push({ k: 'ring', x, y, r: U.r, c: U.col, a: .8 }); break;
       case 'golem': area((i, a, b) => { this.push(i, a, b, 150); this.stun(i, .35); }); this.fx.push({ k: 'ring', x, y, r: U.r, c: '#fff0c8', a: .9 }); break;
@@ -864,10 +901,10 @@ class Sim {
     for (const w of this.walls) {
       if (w.lvl < 2 || !this.n) continue; const near = (R, fn) => this.near(w.x, w.y, w.L / 2 + R, j => this.HP[j] > 0 && this.wallDist(w, this.X[j], this.Y[j])[0] < R ? fn(j) : undefined);
       if ((w.cd -= dt) <= 0) { w.cd = .5; let k = 0; near(50, j => { this.slow(j, .7); k++; }); if (k) { const u = this.rng(); this.fx.push({ k: 'jaillit', x: w.x1 + (w.x2 - w.x1) * u, y: w.y1 + (w.y2 - w.y1) * u }); } }
-      if ((w.fd -= dt) <= 0) { let b = -1; near(120, j => { if (b < 0 || this.HP[j] > this.HP[b]) b = j; }); w.fd = b < 0 ? .3 : WALL.bolt[w.lvl]; if (b >= 0) { const d = this.wallDist(w, this.X[b], this.Y[b]); this.fx.push({ k: 'bolt', pts: [[this.X[b] - d[1], this.Y[b] - d[2] - 95], [this.X[b], this.Y[b] - (LAY[this.FM[b]] === 1 ? 40 : 6)]], c: '#cfe4ff', t: null }); this.hurt(b, 34 * hp, null, 2, 1); if (this.HP[b] <= 0) w.kills++; } }
+      if ((w.fd -= dt) <= 0) { let b = -1; near(120, j => { if (b < 0 || this.HP[j] > this.HP[b]) b = j; }); w.fd = b < 0 ? .3 : WALL.bolt[w.lvl]; if (b >= 0) { const d = this.wallDist(w, this.X[b], this.Y[b]); this.fx.push({ k: 'bolt', pts: [[this.X[b] - d[1], this.Y[b] - d[2] - 95], [this.X[b], this.Y[b] - (LAY[this.FM[b]] === 1 ? 40 : 6)]], c: '#cfe4ff', t: null }); this.hurt(b, 34 * hp, null, 2, 1, 1); if (this.HP[b] <= 0) w.kills += Math.ceil(1 / this.mass()); } }
       if (w.lvl > 2 && (w.bd -= dt) <= 0) {   // le ver mord le plus proche, et tout fouisseur à portée sort de terre
         let b = -1, bd = 1e9; near(110, j => { if (this.FM[j] === TAUPE) this.UP[j] = Math.max(this.UP[j], WALL.bite + .4); const d = this.wallDist(w, this.X[j], this.Y[j])[0]; if (d < bd) { bd = d; b = j; } }); w.bd = b < 0 ? .3 : WALL.bite;
-        if (b >= 0) { w.eat = { x: this.X[b], y: this.Y[b], t: this.time }; this.fx.push({ k: 'croque', x: this.X[b], y: this.Y[b], w }); this.hurt(b, this.TY[b] === 6 ? 120 * hp : 1e9, null, 2, 1); if (this.HP[b] <= 0) w.kills++; }
+        if (b >= 0) { w.eat = { x: this.X[b], y: this.Y[b], t: this.time }; this.fx.push({ k: 'croque', x: this.X[b], y: this.Y[b], w }); this.hurt(b, 120 * hp, null, 2, 1, 1); if (this.HP[b] <= 0) w.kills += Math.ceil(1 / this.mass()); }
       }
     }
     for (let i = 0; i < this.n; i++) if (this.FM[i] === TAUPE) { if (this.UP[i] > 0) this.UP[i] -= dt; else if (this.dist(i) < 190) this.UP[i] = 1; }
@@ -887,15 +924,15 @@ class Sim {
   }
   skyEnd() { if (!this.wx) return; this.wx = null; this.wg = this.wr = 1; this.ws = [1, 1, 1]; this.refresh(); }
 
-  save() { return { v: 8, hard: this.hard, horde: this.horde, walls: this.walls.map(({ x1, y1, x2, y2, lvl, inv, kills }) => ({ x1, y1, x2, y2, lvl, inv, kills })), combos: this.combos, deck: this.deck, evo: this.evo, level: this.L.id, gold: this.gold, hp: this.hp, maxHp: this.maxHp, wave: this.wave, kills: this.kills, leaks: this.leaks, winWave: this.winWave, ordC: this.ordC, ordG: this.ordG, next: this.next, towers: this.towers.map(({ arme, dir, x, y, lvl, ups, ess, made, goal, medals, fresh, hands, wk, bought, inv, mode, userMode, kills, dealt, sty, pal, dna, skins }) => ({ arme, dir, sty, pal, dna, skins, x, y, lvl, ups, ess, made, goal, medals, fresh, hands, wk, bought, inv, mode, userMode, kills, dealt })) }; }
+  save() { return { v: 9, hard: this.hard, horde: this.horde, walls: this.walls.map(({ x1, y1, x2, y2, lvl, inv, kills }) => ({ x1, y1, x2, y2, lvl, inv, kills })), combos: this.combos, deck: this.deck, evo: this.evo, level: this.L.id, gold: this.gold, hp: this.hp, maxHp: this.maxHp, wave: this.wave, kills: this.kills, leaks: this.leaks, winWave: this.winWave, ordC: this.ordC, ordG: this.ordG, towers: this.towers.map(({ arme, dir, x, y, lvl, ups, ess, made, goal, medals, fresh, hands, wk, bought, inv, mode, userMode, kills, kw, dealt, sty, pal, dna, skins }) => ({ arme, dir, sty, pal, dna, skins, x, y, lvl, ups, ess, made, goal, medals, fresh, hands, wk, bought, inv, mode, userMode, kills, kw, dealt })) }; }
   load(s) {
     if (!(s.v > 3)) { s.deck = null; for (const o of s.towers) o.hands = {}; }   // partie d'avant les nouveaux styles
-    for (const k of ['evo', 'gold', 'hp', 'maxHp', 'wave', 'kills', 'leaks', 'winWave', 'ordC', 'ordG', 'next']) this[k] = s[k]; this.combos = s.combos || {}; if (!(s.v > 4)) { this.gold = Math.min(this.gold, 700); this.next = null; } for (const w of s.walls || []) if (s.v > 7) this.addWall(w, w); else this.gold += w.inv || 0; if (!this.next) this.next = this.genWave(this.wave + 1);
+    for (const k of ['evo', 'gold', 'hp', 'maxHp', 'wave', 'kills', 'leaks', 'winWave', 'ordC', 'ordG']) this[k] = s[k]; this.next = null; this.combos = s.combos || {}; if (!(s.v > 4)) { this.gold = Math.min(this.gold, 700); this.next = null; } for (const w of s.walls || []) if (s.v > 7) this.addWall(w, w); else this.gold += w.inv || 0; if (!this.next) this.next = this.genWave(this.wave + 1);
     if (!(s.v > 7)) for (const [i, o] of s.towers.entries()) {   // les cartes ont changé de forme : chaque tour va sur la place libre la plus proche, sinon elle est remboursée
       const old = this.towers; this.towers = s.towers.slice(0, i).filter(q => q.x !== null); let p = null; for (let d = 0; d < 2400 && !p; d += 20) for (let a = 0, n = 1 + d / 12 | 0; a < n && !p; a++) { const x = o.x + Math.cos(a / n * 6.283) * d, y = o.y + Math.sin(a / n * 6.283) * d; if (this.canPlace(x, y)) p = [x, y]; } this.towers = old; if (p) [o.x, o.y] = p; else { o.x = null; this.gold += o.inv || 0; }
     }
     s.towers = s.towers.filter(o => o.x !== null);
-    for (const o of s.towers) Object.assign(this.place(o.x, o.y, true, o.arme, o.dir), o, o.sty && !STYLE_LIST.includes(o.sty) ? { sty: STYLE_OLD[o.sty] || STYLE_LIST[0] } : 0); if (s.deck) this.deck = s.deck; this.refresh(); for (const o of s.towers) { const t = this.towers.find(q => q.x === o.x && q.y === o.y); t.mode = o.mode; }
+    for (const o of s.towers) Object.assign(this.place(o.x, o.y, true, o.arme, o.dir), o, o.sty && !STYLE_LIST.includes(o.sty) ? { sty: STYLE_OLD[o.sty] || STYLE_LIST[0] } : 0); if (s.deck) this.deck = s.deck; this.refresh(); for (const o of s.towers) { const t = this.towers.find(q => q.x === o.x && q.y === o.y); t.mode = o.mode; if (o.kw === undefined) t.kw = o.kills; }
   }
 }
 
