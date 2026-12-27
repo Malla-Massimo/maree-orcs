@@ -1,0 +1,7 @@
+/* Polices du jeu, gardées ici : le hub bloque tout ce qui vient d'ailleurs. Licence SIL OFL, voir les fichiers LICENCE. */
+@font-face{font-family:"Alegreya Sans";font-weight:500;font-display:swap;src:url(alegreya-sans-latin-500-normal.woff2) format("woff2")}
+@font-face{font-family:"Alegreya Sans";font-weight:700;font-display:swap;src:url(alegreya-sans-latin-700-normal.woff2) format("woff2")}
+@font-face{font-family:"Alegreya Sans";font-weight:800;font-display:swap;src:url(alegreya-sans-latin-800-normal.woff2) format("woff2")}
+@font-face{font-family:"Cinzel";font-weight:700;font-display:swap;src:url(cinzel-latin-700-normal.woff2) format("woff2")}
+@font-face{font-family:"Cinzel";font-weight:800;font-display:swap;src:url(cinzel-latin-800-normal.woff2) format("woff2")}
+@font-face{font-family:"Cinzel";font-weight:900;font-display:swap;src:url(cinzel-latin-900-normal.woff2) format("woff2")}
