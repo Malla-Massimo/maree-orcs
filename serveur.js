@@ -28,11 +28,11 @@ const http = createServer((req, res) => {
 });
 
 // ---------- Salles
-const VAGUES = { vallon: 15, terrasses: 15, dunes: 20, marais: 20, citadelle: 20, col: 20, tombes: 20, volcan: 25, cristal: 25, siege: 30 };
+const VAGUES = { vallon: 15, terrasses: 15, dunes: 20, marais: 20, citadelle: 20, col: 20, tombes: 20, volcan: 25, cristal: 25, siege: 30, coude: 15, vannes: 15, boucle: 20, losanges: 20, colonnes: 20, coeur: 25 };
 // Une seule personne ne doit pas pouvoir prendre toute la place : le hub donne à chaque foyer une adresse masquée, et on compte par adresse.
 const SALLES = 200, PLACES = 16, SALLES_ADRESSE = 12, LIGNES = 1200, LIGNES_ADRESSE = 48, RETARD = 256 * 1024;
 const DUREE = {
-  vague: +process.env.MIN_VAGUE || 12_000,       // aucune vague ne peut être repoussée plus vite, même en x3
+  vague: +process.env.MIN_VAGUE || 5_000,        // aucune vague ne peut être repoussée plus vite, même en x3
   inactif: +process.env.INACTIF || 180_000,      // connecté mais ne fait rien : on ne l'attend plus pour classer
   absent: +process.env.ABSENT || 90_000,         // page fermée : pareil
   muet: +process.env.MUET || 10_000,             // connecté sans dire qui il est : on raccroche

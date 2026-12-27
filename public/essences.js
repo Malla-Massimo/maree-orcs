@@ -14,6 +14,19 @@ const FORMS = {
   rayon:   { nm: 'Rayon',       kind: 'beam',   dmg: 10,  rate: 1.7,  range: 255, pierce: 30, proc: .3, tag: 'rayon qui traverse tout' },
   onde:    { nm: 'Onde',        kind: 'nova',   dmg: 6, rate: 1,    range: 125, proc: .3, tag: 'onde tout autour' },
   faille:  { nm: 'Faille',      kind: 'hole',   dmg: 1.1, rate: .24,  range: 190, splash: 56, dur: 2.4, proc: .15, tag: 'faille qui aspire' },
+  // armes des cartes à goulots. fix : orientée par le joueur, elle ne vise pas ; long : longueur du rayon ; reb : rebonds ; min : trop près, elle ne touche pas ; feu : bonus contre les monstres en feu
+  laser:   { nm: 'Laser',       kind: 'laser',  dmg: 3.4, rate: 8,    range: 900, reb: 0, feu: .6, w: 7, proc: .05, fix: 1, tag: 'rayon continu qui traverse toute la horde' },
+  miroir:  { nm: 'Rebond',      kind: 'laser',  dmg: 1.7, rate: 8,    range: 1300, reb: 6, feu: .6, w: 5, proc: .04, fix: 1, tag: 'rayon continu qui rebondit sur les parois' },
+  brule:   { nm: 'Flammes',     kind: 'cone',   dmg: 1.5, rate: 8,    range: 215, proc: .08, arc: .27, burn: .3, fix: 1, tag: 'flammes en continu, tout droit' },
+  lourd:   { nm: 'Obus lourd',  kind: 'mortar', dmg: 17,  rate: .3,   range: 820, min: 190, splash: 62, knock: 110, proc: .55, tag: 'obus lourds, d’un bout à l’autre de la carte' },
+};
+// Le choix de départ sur les cartes à goulots. k : prix par rapport au canon ; sty : corps de la tour ; non : bonus de cartes sans effet sur elle
+const ARMES = {
+  canon:   { nm: 'Canon', k: 1, tx: 'Vise tout seul. Ses cartes changent sa façon de tirer.' },
+  flammes: { nm: 'Lance-flammes', form: 'brule', sty: 'enfer', col: '#ff7a2a', k: 1.1, non: ['pierce', 'knock'], tx: 'Crache sans arrêt là où tu l’orientes et met la horde en feu.' },
+  laser:   { nm: 'Laser', form: 'laser', sty: 'ion', col: '#ff4a5a', k: 1.4, non: ['pierce', 'knock'], tx: 'Un rayon droit qui traverse tout le monde. +60 % sur les monstres en feu.' },
+  miroir:  { nm: 'Laser à rebonds', form: 'miroir', sty: 'prisme', col: '#ff6ad8', k: 1.6, non: ['pierce', 'knock'], tx: 'Son rayon rebondit six fois sur les parois. +60 % sur les monstres en feu.' },
+  mortier: { nm: 'Mortier lourd', form: 'lourd', sty: 'mortier', col: '#ffc04a', k: 1.7, non: ['pierce'], tx: 'Énorme portée, grosse explosion dans la foule. Aveugle de près.' },
 };
 const PW = 20, BASE = { name: 'Canon', cost: 110 };
 
@@ -201,16 +214,16 @@ const STATES = { burn: ['hBurn', 'killBurn'], slow: ['hSlow', 'killSlow'], acid:
 const statesOf = t => Object.keys(STATES).filter(s => t.ess.some(k => ESS[k].hit[s]));
 const sourceOf = (t, st) => [...t.ess].reverse().find(k => ESS[k].hit[st]);
 function rarity(rng, wave) { const r = rng() * 100; return r < 2 + wave * .4 ? 3 : r < 13 + wave ? 2 : r < 45 ? 1 : 0; }
-function rollRiders(rng, n, k, first) {
+function rollRiders(rng, n, k, first, non) {
   const out = [], used = new Set();
-  while (out.length < n) { const id = !out.length && first ? first : pickW(rng, RIDERS, (q, r) => used.has(q) ? 0 : r.w); used.add(id); const r = RIDERS[id]; let v = r.v[0] + rng() * (r.v[1] - r.v[0]); if (!r.flat) v *= k; out.push([id, r.int ? Math.max(1, Math.round(v)) : Math.max(.01, Math.round(v * 100) / 100)]); }
+  while (out.length < n) { const id = !out.length && first ? first : pickW(rng, RIDERS, (q, r) => used.has(q) || non && non.includes(q) ? 0 : r.w); used.add(id); const r = RIDERS[id]; let v = r.v[0] + rng() * (r.v[1] - r.v[0]); if (!r.flat) v *= k; out.push([id, r.int ? Math.max(1, Math.round(v)) : Math.max(.01, Math.round(v * 100) / 100)]); }
   return out;
 }
 // mélanges possibles tout de suite avec un élément de base
 function mixes(t) { const l = []; for (const b of BASES) { let best = null; for (const h of t.ess) { const f = fuseOf(h, b); if (f && (ESS[f].tier < 3 || t.lvl >= 6) && (!best || ESS[f].tier > ESS[best.to].tier)) best = { el: b, with: h, to: f }; } if (best) l.push(best); } return l; }
 function rollCard(rng, t, fam, wave, mix, el) {
-  const rar = rarity(rng, wave), k = RARITIES[rar].pow, c = { fam, rar, el, riders: [], pr: null, cond: null, mix: null };
-  if (fam === 'elem' || fam === 'combo') { c.riders = rollRiders(rng, rar > 1 ? 2 : 1, Math.pow(k, .7)); c.name = ESS[mix ? mix.to : el].nm; if (mix) { c.el = mix.el; c.mix = { with: mix.with, to: mix.to }; } }
+  const rar = rarity(rng, wave), k = RARITIES[rar].pow, c = { fam, rar, el, riders: [], pr: null, cond: null, mix: null }, non = t.arme && ARMES[t.arme].non;
+  if (fam === 'elem' || fam === 'combo') { c.riders = rollRiders(rng, rar > 1 ? 2 : 1, Math.pow(k, .7), null, non); c.name = ESS[mix ? mix.to : el].nm; if (mix) { c.el = mix.el; c.mix = { with: mix.with, to: mix.to }; } }
   const st = statesOf(t), s = st.length && rng() < .6 ? st[Math.floor(rng() * st.length)] : null;
   if (fam === 'power') {
     const trig = s ? STATES[s][1] : pickW(rng, TRIGGERS, (q, T) => T.need || q === 'leak' ? 0 : T.w);
@@ -218,9 +231,9 @@ function rollCard(rng, t, fam, wave, mix, el) {
     const pool = AFF[c.el] || ESS[src].pr.map(p => p[1]), eff = pool[Math.floor(rng() * pool.length)];
     c.pr = mkProc(rng, trig, eff, k * 1.25); c.pr.col = ESS[c.el].col; c.name = EFFECTS[eff].nm; if (s) c.syn = sourceOf(t, s);
   }
-  if (fam === 'summon') { const l = Object.keys(SUMMONS); c.inv = l[Math.floor(rng() * l.length)]; c.riders = rollRiders(rng, 1, Math.pow(k, .7)); c.name = SUMMONS[c.inv].card; }
+  if (fam === 'summon') { const l = Object.keys(SUMMONS); c.inv = l[Math.floor(rng() * l.length)]; c.riders = rollRiders(rng, 1, Math.pow(k, .7), null, non); c.name = SUMMONS[c.inv].card; }
   if (fam === 'stat') {
-    c.riders = rollRiders(rng, rar > 0 ? 2 : 1, 1.9 * Math.pow(k, .75)); c.name = STAT_NM[c.riders[0][0]];
+    c.riders = rollRiders(rng, rar > 0 ? 2 : 1, 1.9 * Math.pow(k, .75), null, non); c.name = STAT_NM[c.riders[0][0]];
     if (s && STATES[s][0]) { c.cond = { id: STATES[s][0], stat: 'dmg', v: Math.round(CONDS[STATES[s][0]].v * Math.pow(k, .6) * (.85 + rng() * .3) * 100) / 100 }; c.syn = sourceOf(t, s); }
     else if (rar > 1) { const id = pickW(rng, CONDS, (q, C) => ['hSlow', 'hBurn', 'hAcid', 'wound', 'kinds', 'high', 'low'].includes(q) ? (q === 'high' && t.high) || (q === 'low' && !t.high) ? 1 : 0 : 1), C = CONDS[id]; c.cond = { id, stat: 'dmg', v: Math.max(.01, Math.round(C.v * Math.pow(k, .5) * (.85 + rng() * .3) * 1000) / 1000) }; }
   }
@@ -260,4 +273,4 @@ const procLine = (p, power) => { const q = procText(p, power); return `${q.when}
 // Une essence en une ou deux phrases
 const essLine = (k, power) => { const d = describeEss(ESS[k], power); return `${cap1(d.hit.join(', '))}. ${d.procs.map(p => `${p.when} : ${p.what}.`).join(' ')}`; };
 
-if (typeof module !== 'undefined') module.exports = { FORMS, PW, BASE, ESS, FUSE, BASES, ESS_KEYS, fuseOf, rollHand, describeEss, essLine, procLine, CARD_N };
+if (typeof module !== 'undefined') module.exports = { FORMS, ARMES, PW, BASE, ESS, FUSE, BASES, ESS_KEYS, fuseOf, rollHand, describeEss, essLine, procLine, CARD_N };

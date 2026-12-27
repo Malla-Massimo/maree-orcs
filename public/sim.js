@@ -5,11 +5,12 @@ if (typeof require !== 'undefined' && typeof LEVELS === 'undefined') {
 }
 const DT = globalThis.PAS || 1 / 60, MAXN = 20000, DIAG = Math.SQRT2, LEAK_R = 20;
 // Carte courante (remplie par setMap)
-let MAP, C, GW, GH, NC, SDF, BUILD, HIGH, CAVES, GATES, OPEN, GNEAR;
+let MAP, C, GW, GH, NC, SDF, BUILD, HIGH, CAVES, GATES, OPEN, GNEAR, ABRI;
 function setMap(m) {
   MAP = m; C = m.c; GW = m.gw; GH = m.gh; NC = GW * GH; SDF = m.sdf; BUILD = m.build; HIGH = m.high; CAVES = m.caves; GATES = m.gates;
   const o = []; for (let y = 1; y < GH - 1; y++) for (let x = 1; x < GW - 1; x++) if (SDF[y * GW + x] > -14) o.push(y * GW + x); OPEN = Int32Array.from(o);
   GNEAR = new Uint8Array(NC); for (const c of OPEN) { const x = c % GW * C, y = (c / GW | 0) * C; if (GATES.some(g => (g.x - x) ** 2 + (g.y - y) ** 2 < 55 * 55)) GNEAR[c] = 1; }
+  ABRI = new Uint8Array(NC); if (m.L.cap) for (const c of OPEN) { const x = c % GW * C, y = (c / GW | 0) * C; if (CAVES.some(g => (g.x - x) ** 2 + (g.y - y) ** 2 < 250 * 250)) ABRI[c] = 1; }   // cartes à goulots : à l'abri devant la grotte, pour que la horde se forme
 }
 
 const TYPES = [
@@ -27,7 +28,7 @@ const TYPES = [
 // kill0, kill1 : pièces gagnées en tuant toute une vague ; end0, end1 : prime de fin de vague ; cost : hausse du prix à chaque tour posée
 const BAL = { n: 12.5, hp: .35, g1: 1.1, g2: 1.5, g3: 1.38, late: .26, lvl: .1, cost: .14, up: 80, up1: 1.42, upAll: 1.02, kill0: 200, kill1: 60, end0: 50, end1: 6, start: 1, inv: 1, flow: 28, eco: .5, open: 6,
   // taille de la horde par carte, réglée sur des parties simulées (tools/regle.js)
-  flux: { vallon: .88, terrasses: .61, dunes: .72, marais: .57, citadelle: .55, col: .9, tombes: .66, volcan: .47, cristal: .49, siege: .7 } };
+  flux: { vallon: .88, terrasses: .61, dunes: .72, marais: .57, citadelle: .55, col: .9, tombes: .66, volcan: .47, cristal: .49, siege: .7, coude: 5, vannes: 2.6, boucle: 5, losanges: 2.5, colonnes: 5.5, coeur: 2.2 } };
 
 const MODES = { first: 'Premier', dense: 'Foule', strong: 'Costaud', near: 'Proche' };
 
@@ -42,7 +43,7 @@ const cannonFoot = t => 24 + 2.6 * (Math.min(16, t.lvl) - 1);
 const NBX = [1, -1, 0, 0, 1, 1, -1, -1], NBY = [0, 0, 1, -1, 1, -1, 1, -1];
 const RIVER = 19;   // demi-largeur d'une rivière
 const CLEAR = 96;   // terrain qu'une tour neuve demande autour d'elle, en plus de l'emprise de ses voisines : trois ou quatre tours par îlot, pas dix
-const cannonZone = t => cannonFoot(t) + CLEAR;
+const cannonZone = t => cannonFoot(t) + (MAP.L.cap ? 26 : CLEAR);   // cartes à goulots : le nombre de tours est limité, elles peuvent se serrer
 const canBuildAt = (x, y) => x > 20 && y > 20 && x < MAP.w - 20 && y < MAP.h - 20 && bil(BUILD, x, y) > 8;
 const highAt = (x, y) => HIGH[Math.round(y / C) * GW + Math.round(x / C)] > 0;
 
@@ -78,7 +79,7 @@ class Sim {
     this.dice = w => { let h = this.horde * 7919 + this.hard * 104729 + w * 1299709; for (const ch of this.L.id) h = Math.imul(h, 31) + ch.charCodeAt(0) | 0; return seeded(h); }; const ord = this.dice(0);
     const sh = n => { const a = [...Array(n).keys()]; for (let i = n - 1; i > 0; i--) { const j = Math.floor(ord() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
     this.ordC = sh(CAVES.length); this.ordG = sh(GATES.length);
-    const near = this.D.map((D, g) => [D[Math.round(CAVES[this.ordC[0]].y / C) * GW + Math.round(CAVES[this.ordC[0]].x / C)], g]).sort((a, b) => b[0] - a[0]); if (this.L.lay === 'anneaux') { const f = near[1][1]; this.ordG.splice(this.ordG.indexOf(f), 1); this.ordG.unshift(f); }   // citadelles : la première porte n'est pas la plus proche
+    const near = this.D.map((D, g) => [D[Math.round(CAVES[this.ordC[0]].y / C) * GW + Math.round(CAVES[this.ordC[0]].x / C)], g]).sort((a, b) => b[0] - a[0]); if (MAP.ring) { const f = near[1][1]; this.ordG.splice(this.ordG.indexOf(f), 1); this.ordG.unshift(f); }   // citadelles : la première porte n'est pas la plus proche
     this.next = this.genWave(1);
   }
 
@@ -377,7 +378,7 @@ class Sim {
     if (depth < 2 && this.UP[i] <= 0 && this.FM[i] === TAUPE) amt *= .35;   // enterré : seuls les explosions, les flaques et les effets le touchent vraiment
     if (this.MK[i] > 0) amt *= 1.35; if (this.SL[i] > 0 && this.FM[i] === DEMON) amt *= 1.35;
     if (depth > 0 && depth < 9 && ++this.aoe > 14) amt *= .4;
-    if (this.AGE[i] < 1.3 && this.lateT === 0 && this.TY[i] !== 6 && depth < 9) amt *= .12;   // à l'abri de la grotte   // un sort s'essouffle dans une foule trop dense
+    if ((this.AGE[i] < 1.3 && this.lateT === 0 || ABRI[this.cell[i]]) && this.TY[i] !== 6 && depth < 9) amt *= .12;   // à l'abri de la grotte   // un sort s'essouffle dans une foule trop dense
     if (this.TY[i] === 2 && !raw && this.AC[i] <= 0) amt = Math.max(amt * .35, amt - TYPES[2].armor * this.armorScale());
     if (t) { t.dealt += Math.min(amt, HP[i]); this.SRC[i] = t.id; }
     HP[i] -= amt; this.FL[i] = .09;
@@ -419,12 +420,19 @@ class Sim {
   }
 
   // ---------- Tourelles ----------
-  canPlace(x, y) { return canBuildAt(x, y) && !this.walls.some(w => this.wallDist(w, x, y)[0] < 48) && !this.towers.some(t => (t.x - x) ** 2 + (t.y - y) ** 2 < cannonZone(t) ** 2); }
-  cost() { return Math.round(BASE.cost * Math.pow(1 + BAL.cost / this.eco, this.towers.length) / 5) * 5; }
-  place(x, y, free) {
-    const c = this.cost(); if (!free && (this.gold < c || !this.canPlace(x, y))) return null;
+  full() { return !!this.L.cap && this.towers.length >= this.L.cap; }
+  canPlace(x, y) { return !this.full() && canBuildAt(x, y) && !this.walls.some(w => this.wallDist(w, x, y)[0] < 48) && !this.towers.some(t => (t.x - x) ** 2 + (t.y - y) ** 2 < cannonZone(t) ** 2); }
+  cost(arme) { return Math.round(BASE.cost * (arme ? ARMES[arme].k : 1) * Math.pow(1 + BAL.cost / this.eco, this.towers.length) / 5) * 5; }
+  // direction par défaut d'une arme orientée : droit vers le couloir le plus proche
+  face(x, y) { let b = 0, bd = 1e9; for (let i = 0; i < 48; i++) { const a = i / 48 * 6.2832; for (let d = 0; d < 170; d += 5) if (bil(SDF, x + Math.cos(a) * d, y + Math.sin(a) * d) > 6) { if (d < bd - 2) { bd = d; b = a; } break; } } return b; }
+  // les rayons d'un laser : un seul, ou un éventail avec les tirs en plus
+  beams(t) { const S = t.st, F = FORMS[t.form], n = Math.round(S.count), l = []; for (let k = 0; k < n; k++) { const p = rayon(MAP, t.x, t.y, t.dir + (k ? (k % 2 ? 1 : -1) * Math.ceil(k / 2) * .13 : 0), S.range, F.reb); if (p) l.push(p); } return l; }
+  aimOk(x, y, arme, dir) { return !ARMES[arme] || !ARMES[arme].form || FORMS[ARMES[arme].form].kind !== 'laser' || !!rayon(MAP, x, y, dir, 900, 0); }
+  turn(t, dir) { if (!this.aimOk(t.x, t.y, t.arme, dir)) return false; t.dir = dir; this.calc(t); return true; }
+  place(x, y, free, arme, dir) {
+    if (!this.L.cap || !ARMES[arme] || !ARMES[arme].form) arme = null; const A = arme && ARMES[arme], c = this.cost(arme); if (A && dir === undefined) dir = this.face(x, y); if (!free && A && !this.aimOk(x, y, arme, dir)) return null; if (!free && (this.gold < c || !this.canPlace(x, y))) return null;
     if (!free) this.gold -= c;
-    const t = { id: this.tid++, sty: null, skins: [], pal: 0, dna: Math.floor(this.rng() * 1e9), x, y, form: 'boulet', high: highAt(x, y), lvl: 1, ups: [], ess: [], made: [], goal: 200, medals: 0, bought: 0, hands: {}, inv: c, ang: 0, cd: .2, mode: 'first', kills: 0, dealt: 0, shotN: 0, frz: 0, timers: {}, anim: 0, neigh: 0, tcond: [], dcond: [], procs: {} };
+    const t = { id: this.tid++, arme, dir: dir || 0, sty: A ? A.sty : null, skins: [], pal: 0, dna: Math.floor(this.rng() * 1e9), x, y, form: 'boulet', high: highAt(x, y), lvl: 1, ups: [], ess: [], made: [], goal: 200, medals: 0, bought: 0, hands: {}, inv: c, ang: 0, cd: .2, mode: 'first', kills: 0, dealt: 0, shotN: 0, frz: 0, timers: {}, anim: 0, neigh: 0, tcond: [], dcond: [], procs: {} };
     this.towers.push(t); this.refresh(); return t;
   }
   sell(t) { this.gold += Math.round(t.inv * .7); this.towers.splice(this.towers.indexOf(t), 1); this.refresh(); }
@@ -446,7 +454,7 @@ class Sim {
     this.seen.add(c.key); this.apply(t, c); t.hands = {}; this.refresh(); this.fx.push({ k: 'level', lvl: t.lvl, x: t.x, y: t.y, mut: !!c.mix, col: ESS[c.mix ? c.mix.to : c.el || this.dom(t) || 'metal'].col }); return c;
   }
   apply(t, c) {
-    const s0 = STAGE(t.lvl); if (!t.sty && c.sty) { t.sty = c.sty; t.pal = c.pal; } t.lvl++; t.ups.push(c); if (c.mix) { t.ess.splice(t.ess.indexOf(c.mix.with), 1); t.ess.push(c.mix.to); t.made.push(c.mix.to); } else if (c.fam === 'elem') t.ess.push(c.el); if (s0 && STAGE(t.lvl) > s0) this.morph(t);
+    const s0 = STAGE(t.lvl); if (!t.sty && c.sty) { t.sty = c.sty; t.pal = c.pal; } t.lvl++; t.ups.push(c); if (c.mix) { t.ess.splice(t.ess.indexOf(c.mix.with), 1); t.ess.push(c.mix.to); t.made.push(c.mix.to); } else if (c.fam === 'elem') t.ess.push(c.el); if (s0 && STAGE(t.lvl) > s0 && !t.arme) this.morph(t);
   }
   // À chaque grande étape, la tour prend le corps qui va avec son élément le plus fort ; l'ancien corps reste accolé, en plus petit
   morph(t) {
@@ -458,12 +466,12 @@ class Sim {
   preview(t, c) { const q = { ...t, ups: [...t.ups], ess: [...t.ess], made: [...t.made], skins: [...t.skins] }; this.apply(q, c); this.calc(q); return q; }
   // Essence dominante : la fusion la plus haute, puis la plus récente
   dom(t) { let b = null; for (const k of t.ess) if (!b || ESS[k].tier >= ESS[b].tier) b = k; return b; }
-  title(t) { const l = [...t.ess].sort((a, b) => ESS[b].tier - ESS[a].tier), d = this.dom(t); if (!d) return 'Canon'; const o = l.filter(k => k !== d)[0]; return 'Canon ' + ESS[d].de + (o ? ' · ' + ESS[o].nm : ''); }
+  title(t) { const l = [...t.ess].sort((a, b) => ESS[b].tier - ESS[a].tier), d = this.dom(t); const N = t.arme ? ARMES[t.arme].nm : 'Canon'; if (!d) return N; const o = l.filter(k => k !== d)[0]; return N + ' ' + ESS[d].de + (o ? ' · ' + ESS[o].nm : ''); }
   lvlMul(t) { return (1 + BAL.lvl * (t.lvl - 1)) * (1 + .1 * t.made.length); }
   // Estimation des dégâts par seconde, brûlure et poison compris : sur un orc seul, et sur une foule serrée
   dps(t) {
     const s = t.st, F = FORMS[t.form], one = s.dmg * s.rate * (1 + Math.min(1, s.crit) * (s.critM - 1)), dot = this.power(t) * (t.hs.burn + t.hs.acid);
-    const n = { bolt: 1 + s.pierce * .6, chain: 1 + s.pierce * .7, beam: 2 + Math.min(16, s.pierce) * .4, cone: 7, fan: 8, nova: 14, bomb: s.splash * s.splash / 260, mortar: s.splash * s.splash / 260, hole: 14 }[F.kind];
+    const n = { bolt: 1 + s.pierce * .6, chain: 1 + s.pierce * .7, beam: 2 + Math.min(16, s.pierce) * .4, cone: 7, fan: 8, nova: 14, bomb: s.splash * s.splash / 260, mortar: s.splash * s.splash / 260, hole: 14, laser: 12 + F.reb * 2 }[F.kind];
     let u1 = 0, un = 0; for (const k in t.sum) { const U = SUMMONS[k], v = t.sum[k].n * this.unitDmg(t, k) / U.cd * .8; u1 += v; un += v * U.hits; }   // créatures invoquées, un peu de trajet déduit
     return { one: one * s.count + dot + u1, crowd: one * s.count * n + dot * Math.min(25, n * s.rate * s.count * 2) + un };
   }
@@ -473,10 +481,10 @@ class Sim {
     for (const t of this.towers) this.calc(t);
   }
   calc(t) {
-    const d = this.dom(t); t.form = d ? ESS[d].form : 'boulet'; t.col = d ? ESS[d].col : '#e2574c'; const B = FORMS[t.form];
+    const d = this.dom(t); const A = t.arme && ARMES[t.arme]; t.form = A ? A.form : d ? ESS[d].form : 'boulet'; t.col = d ? ESS[d].col : A ? A.col : '#e2574c'; t.min = FORMS[t.form].min || 0; const B = FORMS[t.form];
     if (t.lastForm !== t.form) { t.lastForm = t.form; if (!t.userMode) t.mode = B.kind === 'bomb' || B.kind === 'mortar' || B.kind === 'hole' ? 'dense' : 'first'; }
     const S = { dmg: 1, rate: 1, range: 1, area: 1, crit: .04, critM: 2, knock: 1, dur: 1, luck: 1, pierce: 0, count: 0, gold: 1, splash: 0 }, H = t.hs = { burn: 0, acid: 0, slow: 0, stun: 0, fear: 0, mark: 0, push: 0 };
-    { const s = new Set(), go = k => { const e = ESS[k]; if (NAT_OF[k]) s.add(NAT_OF[k]); if (e.from) e.from.forEach(go); }; t.ess.forEach(go); t.nat = [...s]; }   // ce que ses tirs déclenchent au sol
+    { const s = new Set(), go = k => { const e = ESS[k]; if (NAT_OF[k]) s.add(NAT_OF[k]); if (e.from) e.from.forEach(go); }; t.ess.forEach(go); if (B.burn) { s.add('feu'); H.burn = B.burn; } t.nat = [...s]; }   // ce que ses tirs déclenchent au sol
     t.tcond = []; t.dcond = []; t.procs = {}; const add = p => (t.procs[p.trig] = t.procs[p.trig] || []).push(p);
     for (const a of t.ups) { for (const [k, v] of a.riders) S[k] += v; if (a.cond) (CONDS[a.cond.id].h ? t.tcond : t.dcond).push(a.cond); if (a.pr) add(a.pr); }
     for (const k of t.ess) { const e = ESS[k]; for (const p of e.procs) add(p); for (const h in e.hit) { const v = e.hit[h]; if (h === 'knock') H.push += v; else if (h === 'burn' || h === 'acid' || h === 'mark') H[h] += v; else if (h in H) H[h] = Math.max(H[h], v); else S[h] += v; } }
@@ -487,7 +495,7 @@ class Sim {
       pdmg: Math.max(.2, S.dmg), dmg: B.dmg * this.lvlMul(t) * Math.max(.2, S.dmg), rate: B.rate * (S.rate > 2.2 ? 2.2 + (S.rate - 2.2) * .4 : Math.max(.25, S.rate)), range: B.range * Math.min(2.2, Math.max(.4, S.range)) * (t.high ? 1.18 : 1) * this.wg,
       area: Math.min(3, S.area), crit: S.crit, critM: S.critM, knock: (B.knock || 0) * S.knock, kmul: S.knock, dur: S.dur, luck: S.luck > 2 ? 2 + (S.luck - 2) * .35 : S.luck, pierce: (B.pierce || 0) + S.pierce, count: 1 + S.count, gold: Math.max(.2, S.gold),
     };
-    st.splash = (B.splash || 30) * (1 + S.splash) * Math.sqrt(st.area);
+    st.splash = (B.splash || 30) * (1 + S.splash) * Math.sqrt(st.area); t.rays = B.kind === 'laser' ? this.beams(t) : null;
   }
   dyn(t, stat) { let m = 1; for (const c of t.dcond) if (c.stat === stat) m += CONDS[c.id].f(t, this) * c.v; return m > 2.2 ? 2.2 + (m - 2.2) * .35 : m; }
 
@@ -495,10 +503,10 @@ class Sim {
     const { cs, ord, X, Y, HP, GA, FM, rho } = this, x0 = Math.max(0, ((t.x - range) / C) | 0), x1 = Math.min(GW - 1, ((t.x + range) / C) | 0), y0 = Math.max(0, ((t.y - range) / C) | 0), y1 = Math.min(GH - 1, ((t.y + range) / C) | 0), r2 = range * range;
     let best = -1, bs = -1e18;
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
-      const c = y * GW + x, a = cs[c], b = cs[c + 1]; if (a === b) continue;
+      const c = y * GW + x, a = cs[c], b = cs[c + 1]; if (a === b || ABRI[c]) continue;
       for (let k = a; k < b; k++) {
         const i = ord[k]; if (HP[i] <= 0 || this.AGE[i] < .35 || (not && not.has(this.UID[i]))) continue;
-        const dx = X[i] - t.x, dy = Y[i] - t.y, d = dx * dx + dy * dy; if (d > r2) continue;
+        const dx = X[i] - t.x, dy = Y[i] - t.y, d = dx * dx + dy * dy; if (d > r2 || d < t.min * t.min) continue;
         const s = t.mode === 'first' ? -this.D[GA[i]][c] : t.mode === 'dense' ? rho[c] * 1000 - this.D[GA[i]][c] * .02 : t.mode === 'strong' ? HP[i] : -d;
         if (s > bs) { bs = s; best = i; }
         if (t.mode === 'dense') break;
@@ -516,11 +524,11 @@ class Sim {
     // déclencheurs périodiques
     if (t.procs.timer) for (let k = 0; k < t.procs.timer.length; k++) {
       const p = t.procs.timer[k]; t.timers[k] = (t.timers[k] === undefined ? p.per : t.timers[k]) - dt * (.5 + S.luck * .5);
-      if (t.timers[k] <= 0) { const j = this.target(t, S.range); if (j >= 0) { t.timers[k] = p.per; this.effect(t, p, this.X[j], this.Y[j], 1, 1); } else t.timers[k] = .3; }
+      if (t.timers[k] <= 0) { const j = this.aim(t); if (j >= 0) { t.timers[k] = p.per; this.effect(t, p, this.X[j], this.Y[j], 1, 1); } else t.timers[k] = .3; }
     }
     t.cd -= dt * this.dyn(t, 'rate') * (t.frz > 0 ? 1.6 : 1) * this.wr;
     if (t.cd > 0) return;
-    const i = this.target(t, B.kind === 'nova' ? S.range : S.range); if (i < 0) { t.cd = .1; return; }
+    if (B.fix) return this.steady(t, B, S, dt); const i = this.target(t, S.range); if (i < 0) { t.cd = .1; return; }
     t.cd += 1 / S.rate; if (t.cd < 0) t.cd = 0;
     const tx = this.X[i], ty = this.Y[i], dmg = S.dmg * this.dyn(t, 'dmg'); t.anim = 1;
     const ang = Math.atan2(ty - t.y, tx - t.x); t.ang = ang; t.shotN++;
@@ -531,7 +539,7 @@ class Sim {
       case 'bolt': case 'bomb':
         for (let k = 0; k < S.count; k++) this.shoot(t, ang + (k - (S.count - 1) / 2) * .13, dmg, B.kind); break;
       case 'mortar':
-        for (let k = 0; k < S.count; k++) { const a = this.rng() * 6.28, r = k ? 30 : 0, x = tx + this.VX[i] * .5 + Math.cos(a) * r, y = ty + this.VY[i] * .5 + Math.sin(a) * r; this.shots.push({ k: 'shell', x0: t.x, y0: t.y - 8, x1: x, y1: y, x: t.x, y: t.y, z: 0, u: 0, T: .75, t: t.id, dmg, c: t.col }); } break;
+        for (let k = 0; k < S.count; k++) { const a = this.rng() * 6.28, r = k ? 30 : 0, x = tx + this.VX[i] * .5 + Math.cos(a) * r, y = ty + this.VY[i] * .5 + Math.sin(a) * r; const far = t.arme ? Math.hypot(x - t.x, y - t.y) : 0; this.shots.push({ k: 'shell', x0: t.x, y0: t.y - 8, x1: x, y1: y, x: t.x, y: t.y, z: 0, u: 0, T: .75 + Math.max(0, far - 330) / 900, hz: 90 + Math.max(0, far - 330) * .22, t: t.id, dmg, c: t.col }); } break;
       case 'nova': {
         const r = S.range * (1 + (S.count - 1) * .1);
         hits = this.near(t.x, t.y, r, j => { hitf(j, 1); });
@@ -558,6 +566,23 @@ class Sim {
     if (t.procs.nth) for (const p of t.procs.nth) { const every = Math.max(1, Math.round(p.n * Math.max(1, B.rate / 2.2) / (.5 + S.luck * .5))); if (t.shotN % every === 0) this.effect(t, p, tx, ty, 1, 1); }
     this.fx.push({ k: 'shot', w: t, x: t.x, y: t.y, ch: t.form, a: ang, c: t.col });
   }
+  // Arme orientée : elle ne s'arrête jamais et ne vise personne, tout dépend de l'endroit où elle est posée
+  steady(t, B, S, dt) {
+    t.cd += 1 / S.rate; if (t.cd < 0) t.cd = 0; const dmg = S.dmg * this.dyn(t, 'dmg'); t.ang = t.dir; t.shotN++; let hits = 0, hx = t.x, hy = t.y, hj = -1;
+    const seen = this.seenAt || (this.seenAt = new Uint32Array(MAXN)), hit = j => { const f = B.feu && this.BU[j] > 0 ? 1 + B.feu : 1; if (this.rng() * ++hits < 1) { hj = this.UID[j]; hx = this.X[j]; hy = this.Y[j]; } this.strike(t, j, dmg * f); };
+    if (B.kind === 'laser') { const w = B.w * Math.sqrt(S.area); for (const p of t.rays || []) { const no = this.stampN = (this.stampN || 0) + 1; for (let k = 1; k < p.length; k++) { const [ax, ay] = p[k - 1], dx = p[k][0] - ax, dy = p[k][1] - ay, L = Math.hypot(dx, dy) || 1; for (let s = 0; s <= L; s += 20) this.near(ax + dx * s / L, ay + dy * s / L, 14 + w, j => { if (seen[j] === no) return; if (Math.abs((this.X[j] - ax) * dy - (this.Y[j] - ay) * dx) / L > w + this.R[j]) return; seen[j] = no; hit(j); }); } } }
+    else {
+      const arc = B.arc * Math.sqrt(S.area) + (S.count - 1) * .13, c = Math.cos(t.dir), s = Math.sin(t.dir); this.near(t.x, t.y, S.range, (j, dx, dy) => { const u = dx * c + dy * s; if (u > 0 && Math.abs(dy * c - dx * s) < u * Math.tan(arc) + 6 && this.clearTo(t, this.X[j], this.Y[j])) hit(j); });
+      if (this.fx.length < 260) this.fx.push({ k: 'flame', w: t, c: t.col, x: t.x, y: t.y, a: t.dir, r: S.range, arc, fix: 1 });
+    }
+    if (!hits) { t.hj = -1; return; } t.hj = hj; t.anim = Math.max(t.anim, .3); this.multi(t, hits, hx, hy);
+    if (t.procs.nth) for (const p of t.procs.nth) { const every = Math.max(1, Math.round(p.n * B.rate / 2.2 / (.5 + S.luck * .5))); if (t.shotN % every === 0) this.effect(t, p, hx, hy, 1, 1); }
+  }
+  // les flammes ne passent pas à travers la roche : une fois sorties, elles s'arrêtent à la première paroi
+  clearTo(t, x, y) { const d = Math.hypot(x - t.x, y - t.y), n = Math.ceil(d / 14); let open = false; for (let k = 1; k < n; k++) { const v = bil(SDF, t.x + (x - t.x) * k / n, t.y + (y - t.y) * k / n); if (v > 4) open = true; else if (open && v < -8) return false; } return true; }
+  // la cible d'un pouvoir : pour une arme orientée, un monstre qu'elle vient de toucher
+  aim(t) { if (!FORMS[t.form].fix) return this.target(t, t.st.range); if (!(t.hj >= 0)) return -1; for (let i = 0; i < this.n; i++) if (this.UID[i] === t.hj) return this.HP[i] > 0 ? i : -1; return -1; }
+  leash(t) { return t.arme ? Math.min(240, t.st.range) : t.st.range; }   // ses créatures restent près d'elle
   multi(t, hits, x, y) {
     const l = t.procs.multi; if (!l) return; if (t.multiT > this.time) return;
     for (const p of l) if (hits >= p.n) { t.multiT = this.time + .7 / t.st.luck; this.effect(t, p, x, y, 1, 1); }
@@ -612,7 +637,7 @@ class Sim {
     for (let q = 0; q < S.length; q++) {
       const s = S[q], t = this.byId(s.t); let alive = !!t;
       if (t && s.k === 'shell') {
-        s.u += dt / s.T; s.x = s.x0 + (s.x1 - s.x0) * s.u; s.y = s.y0 + (s.y1 - s.y0) * s.u; s.z = Math.sin(Math.min(1, s.u) * Math.PI) * 90;
+        s.u += dt / s.T; s.x = s.x0 + (s.x1 - s.x0) * s.u; s.y = s.y0 + (s.y1 - s.y0) * s.u; s.z = Math.sin(Math.min(1, s.u) * Math.PI) * (s.hz || 90);
         if (s.u >= 1) { alive = false; const h = this.explode(s.x1, s.y1, t.st.splash, s.dmg, t, 0, t.st.knock, t.col); if (h) this.multi(t, h, s.x1, s.y1); }
       } else if (t) {
         s.life -= dt; if (s.life <= 0) alive = false;
@@ -697,7 +722,7 @@ class Sim {
     const l = t.procs[trig]; if (!l || depth > 1 || this.budget <= 0) return;
     const pc = depth ? .35 : trig === 'hit' || trig === 'crit' || trig === 'big' ? FORMS[t.form].proc : rare ? 1 / Math.max(1, this.towers.length * .5) : .75;
     const luck = t.st.luck * this.dyn(t, 'luck');
-    for (const p of l) if (this.rng() < p.p * pc * luck) { let px = x, py = y; if (rare) { const j = this.target(t, t.st.range); if (j < 0) continue; px = this.X[j]; py = this.Y[j]; } this.effect(t, p, px, py, depth + 1, 1); }
+    for (const p of l) if (this.rng() < p.p * pc * luck) { let px = x, py = y; if (rare) { const j = this.aim(t); if (j < 0) continue; px = this.X[j]; py = this.Y[j]; } this.effect(t, p, px, py, depth + 1, 1); }
   }
   effect(t, p, x, y, depth, k) {
     if (this.budget-- <= 0) return; this.aoe = 0;
@@ -751,7 +776,7 @@ class Sim {
       if (u.life <= 0) { this.fx.push({ k: 'puff', x: u.x, y: u.y, c: U.col }); continue; }
       let j = u.j >= 0 && u.j < this.n && this.HP[u.j] > 0 && this.UID[u.j] === u.ju ? u.j : -1; u.look -= dt;
       if (this.n && (u.look <= 0 || j < 0 && u.look < .2)) {   // au plus près de lui, sans trop s'éloigner de son canon
-        u.look = .35 + this.rng() * .2; const R = t.st.range * 1.1 + 30; j = this.target({ x: u.x, y: u.y, mode: 'near' }, 90); if (j >= 0 && (this.X[j] - t.x) ** 2 + (this.Y[j] - t.y) ** 2 > R * R) j = -1; if (j < 0) j = this.target(t, t.st.range); u.j = j; u.ju = j >= 0 ? this.UID[j] : -1;
+        u.look = .35 + this.rng() * .2; const R = this.leash(t) * 1.1 + 30; j = this.target({ x: u.x, y: u.y, mode: 'near' }, 90); if (j >= 0 && (this.X[j] - t.x) ** 2 + (this.Y[j] - t.y) ** 2 > R * R) j = -1; if (j < 0) j = this.target(t.arme ? { x: t.x, y: t.y, mode: 'near' } : t, this.leash(t)); u.j = j; u.ju = j >= 0 ? this.UID[j] : -1;
       }
       let gx, gy, stop; if (j >= 0) { gx = this.X[j]; gy = this.Y[j]; stop = U.at * .8 + this.R[j]; } else { u.a += dt * .5; const r = cannonFoot(t) + 18; gx = t.x + Math.cos(u.a) * r; gy = t.y + Math.sin(u.a) * r * .8; stop = 2; }
       const dx = gx - u.x, dy = gy - u.y, d = Math.hypot(dx, dy) || 1, v = d > stop ? U.spd * (j < 0 ? .6 : 1) : 0, e = Math.min(1, dt * 7); u.vx += (dx / d * v - u.vx) * e; u.vy += (dy / d * v - u.vy) * e;
@@ -778,7 +803,7 @@ class Sim {
 
   // ---------- Obstacle : une rivière maudite, qui arrête les trois couches ----------
   // Elle se trace d'un point à un autre ; trop longue, elle s'arrête à la longueur maximale.
-  wallCap() { return WALL.max + (this.wave >= 9 ? 1 : 0) + (this.wave >= 18 ? 1 : 0) + (MAP.w * MAP.h > 7e6 ? 1 : 0); }
+  wallCap() { return (this.L.cap ? 1 : WALL.max) + (this.wave >= 9 ? 1 : 0) + (this.wave >= 18 ? 1 : 0) + (MAP.w * MAP.h > 7e6 ? 1 : 0); }
   wallIsFull() { return this.walls.length >= this.wallCap(); }
   wallNear(x1, y1, x2, y2) { const W = { x1, y1, x2, y2, L: Math.hypot(x2 - x1, y2 - y1) || 1 }; return GATES.some(g => this.wallDist(W, g.x, g.y)[0] < 95) || CAVES.some(c => this.wallDist(W, c.x, c.y)[0] < 260) ? 'Trop près d’une grotte ou d’une porte' : ''; }
   wallStart(x, y) { return this.wallIsFull() ? this.wallFull() : x < 40 || y < 40 || x > MAP.w - 40 || y > MAP.h - 40 ? 'Trop près du bord' : this.wallNear(x, y, x, y); }
@@ -862,7 +887,7 @@ class Sim {
   }
   skyEnd() { if (!this.wx) return; this.wx = null; this.wg = this.wr = 1; this.ws = [1, 1, 1]; this.refresh(); }
 
-  save() { return { v: 8, hard: this.hard, horde: this.horde, walls: this.walls.map(({ x1, y1, x2, y2, lvl, inv, kills }) => ({ x1, y1, x2, y2, lvl, inv, kills })), combos: this.combos, deck: this.deck, evo: this.evo, level: this.L.id, gold: this.gold, hp: this.hp, maxHp: this.maxHp, wave: this.wave, kills: this.kills, leaks: this.leaks, winWave: this.winWave, ordC: this.ordC, ordG: this.ordG, next: this.next, towers: this.towers.map(({ x, y, lvl, ups, ess, made, goal, medals, fresh, hands, wk, bought, inv, mode, userMode, kills, dealt, sty, pal, dna, skins }) => ({ sty, pal, dna, skins, x, y, lvl, ups, ess, made, goal, medals, fresh, hands, wk, bought, inv, mode, userMode, kills, dealt })) }; }
+  save() { return { v: 8, hard: this.hard, horde: this.horde, walls: this.walls.map(({ x1, y1, x2, y2, lvl, inv, kills }) => ({ x1, y1, x2, y2, lvl, inv, kills })), combos: this.combos, deck: this.deck, evo: this.evo, level: this.L.id, gold: this.gold, hp: this.hp, maxHp: this.maxHp, wave: this.wave, kills: this.kills, leaks: this.leaks, winWave: this.winWave, ordC: this.ordC, ordG: this.ordG, next: this.next, towers: this.towers.map(({ arme, dir, x, y, lvl, ups, ess, made, goal, medals, fresh, hands, wk, bought, inv, mode, userMode, kills, dealt, sty, pal, dna, skins }) => ({ arme, dir, sty, pal, dna, skins, x, y, lvl, ups, ess, made, goal, medals, fresh, hands, wk, bought, inv, mode, userMode, kills, dealt })) }; }
   load(s) {
     if (!(s.v > 3)) { s.deck = null; for (const o of s.towers) o.hands = {}; }   // partie d'avant les nouveaux styles
     for (const k of ['evo', 'gold', 'hp', 'maxHp', 'wave', 'kills', 'leaks', 'winWave', 'ordC', 'ordG', 'next']) this[k] = s[k]; this.combos = s.combos || {}; if (!(s.v > 4)) { this.gold = Math.min(this.gold, 700); this.next = null; } for (const w of s.walls || []) if (s.v > 7) this.addWall(w, w); else this.gold += w.inv || 0; if (!this.next) this.next = this.genWave(this.wave + 1);
@@ -870,7 +895,7 @@ class Sim {
       const old = this.towers; this.towers = s.towers.slice(0, i).filter(q => q.x !== null); let p = null; for (let d = 0; d < 2400 && !p; d += 20) for (let a = 0, n = 1 + d / 12 | 0; a < n && !p; a++) { const x = o.x + Math.cos(a / n * 6.283) * d, y = o.y + Math.sin(a / n * 6.283) * d; if (this.canPlace(x, y)) p = [x, y]; } this.towers = old; if (p) [o.x, o.y] = p; else { o.x = null; this.gold += o.inv || 0; }
     }
     s.towers = s.towers.filter(o => o.x !== null);
-    for (const o of s.towers) Object.assign(this.place(o.x, o.y, true), o, o.sty && !STYLE_LIST.includes(o.sty) ? { sty: STYLE_OLD[o.sty] || STYLE_LIST[0] } : 0); if (s.deck) this.deck = s.deck; this.refresh(); for (const o of s.towers) { const t = this.towers.find(q => q.x === o.x && q.y === o.y); t.mode = o.mode; }
+    for (const o of s.towers) Object.assign(this.place(o.x, o.y, true, o.arme, o.dir), o, o.sty && !STYLE_LIST.includes(o.sty) ? { sty: STYLE_OLD[o.sty] || STYLE_LIST[0] } : 0); if (s.deck) this.deck = s.deck; this.refresh(); for (const o of s.towers) { const t = this.towers.find(q => q.x === o.x && q.y === o.y); t.mode = o.mode; }
   }
 }
 

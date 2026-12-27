@@ -20,5 +20,6 @@ const FAM_POOL = {
   vallon: ['orque', 'bete', 'nain', 'taureau', 'taupe', 'dragon'], terrasses: ['elfe', 'orque', 'bete', 'taureau', 'taupe', 'dragon'], dunes: ['mort', 'taureau', 'orque', 'demon', 'taupe', 'dragon'], marais: ['bete', 'orque', 'mort', 'elfe', 'taupe', 'dragon'],
   citadelle: ['nain', 'orque', 'taureau', 'elfe', 'taupe', 'dragon'], col: ['nain', 'bete', 'mort', 'orque', 'taupe', 'dragon'], tombes: ['mort', 'demon', 'orque', 'bete', 'taupe', 'dragon'], volcan: ['demon', 'taureau', 'orque', 'nain', 'taupe', 'dragon'],
   cristal: ['elfe', 'demon', 'nain', 'bete', 'taupe', 'dragon'], siege: ['orque', 'nain', 'elfe', 'taureau', 'mort', 'demon', 'bete', 'taupe', 'dragon'],
+  coude: ['orque', 'bete', 'nain', 'elfe', 'taupe', 'dragon'], vannes: ['nain', 'orque', 'bete', 'mort', 'taupe', 'dragon'], boucle: ['orque', 'mort', 'taureau', 'demon', 'taupe', 'dragon'], losanges: ['elfe', 'orque', 'taureau', 'bete', 'taupe', 'dragon'], colonnes: ['demon', 'orque', 'nain', 'taureau', 'taupe', 'dragon'], coeur: ['mort', 'demon', 'orque', 'elfe', 'taupe', 'dragon'],
 };
 if (typeof module !== 'undefined') module.exports = { ROLES, FAMS, FAM, DRAGON, MORT, DEMON, TAUPE, LAY, FAM_POOL };

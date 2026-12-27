@@ -58,6 +58,7 @@ function edt(M, W, H) {
 }
 
 function buildLevel(L) {
+  if (L.lay === 'goulots') return buildGoulots(L);
   let seed = 7; for (const ch of L.id) seed = seed * 31 + ch.charCodeAt(0) | 0;
   const r = seeded(seed), { w, h, gap } = L, m = 170, isl = [], caves = [], gates = [], ring = L.lay === 'anneaux';
   const cx = w / 2, cy = h / 2, add = (poly, x, y, R, kind) => isl.push({ poly, x, y, R, kind });
@@ -121,4 +122,75 @@ function buildLevel(L) {
   const flat = []; for (let i = 0; i < w * h / 9000; i++) { const X = r() * w, Y = r() * h, f = free(X, Y); if (f > 12) flat.push({ k: r() < .5 ? 'fl' : 'tuft', x: X, y: Y, q: r() }); else if (!f && r() < .35) flat.push({ k: 'peb', x: X, y: Y, q: r() }); }
   return { L, w, h, c, gw, gh, sdf, build, high, caves, gates, isl, region, safe, deco, flat, ring, cx, cy, theme: THEMES[L.theme] };
 }
-if (typeof module !== 'undefined') module.exports = { THEMES, LEVELS, DIFFS, buildLevel, seeded };
+
+// ---------- Cartes à goulots ----------
+// De la roche pleine, des couloirs taillés dedans, des parois droites où un laser rebondit. La place manque : `cap` tours au plus, posées sur la roche au bord des couloirs.
+// roc : contours de la roche (x, y, x, y…) ; c, g : grottes et portes [x, y]. Une carte `coeur` entoure la citadelle.
+const bloc = (x0, y0, x1, y1) => [x0, y0, x1, y0, x1, y1, x0, y1], los = (x, y, a, b) => [x - a, y, x, y - b, x + a, y, x, y + b], octo = (x, y, r, k = r * .42) => [x - r, y - k, x - k, y - r, x + k, y - r, x + r, y - k, x + r, y + k, x + k, y + r, x - k, y + r, x - r, y + k];
+const cadre = (w, h, l, t, r, b) => [bloc(-300, -300, l, h + 300), bloc(r, -300, w + 300, h + 300), bloc(-300, -300, w + 300, t), bloc(-300, b, w + 300, h + 300)];
+const GOULOTS = [
+  { id: 'coude', name: 'Le Coude', theme: 'prairie', w: 2000, h: 1150, cap: 6, diff: 1, hp: 5, n: 1, gold: 620, waves: 15, c: [[120, 265]], g: [[1884, 325]],
+    roc: [...cadre(2000, 1150, 150, 170, 1850, 860), bloc(-300, 360, 560, 1450), bloc(745, -300, 1240, 640), [930, 600, 1070, 600, 1035, 738, 965, 738], bloc(1430, 420, 2300, 1450), bloc(1200, -300, 2300, 230)] },
+  { id: 'vannes', name: 'Les Deux Vannes', theme: 'neige', w: 2200, h: 1240, cap: 8, diff: 2, hp: 2.5, n: 1, gold: 700, waves: 15, c: [[120, 350], [120, 890]], g: [[2084, 350], [2084, 890]],
+    roc: [...cadre(2200, 1240, 150, 160, 2050, 1080), bloc(470, 540, 1760, 700), [540, 120, 820, 120, 715, 285, 645, 285], [540, 580, 645, 415, 715, 415, 820, 580], octo(1110, 350, 92), [1400, 120, 1680, 120, 1575, 285, 1505, 285], [1400, 580, 1505, 415, 1575, 415, 1680, 580],
+      octo(680, 890, 92), [970, 660, 1250, 660, 1145, 825, 1075, 825], [970, 1120, 1075, 955, 1145, 955, 1250, 1120], octo(1540, 890, 92)] },
+  { id: 'boucle', name: 'La Boucle', theme: 'desert', w: 2300, h: 1400, cap: 9, diff: 2, hp: 7, n: 1, gold: 760, waves: 20, c: [[120, 270], [320, 1105]], g: [[2184, 370]],
+    roc: [...cadre(2300, 1400, 150, 160, 2150, 1240), bloc(-300, 380, 350, 1700), bloc(300, 820, 740, 960), bloc(570, 370, 790, 620), [990, -300, 1210, -300, 1210, 960, 1370, 1010, 1340, 1090, 1050, 1090, 990, 1040],
+      [1400, 480, 1620, 480, 1680, 540, 1680, 790, 1840, 820, 1880, 880, 1760, 960, 1590, 1090, 1370, 740], [1800, 590, 1870, 540, 2600, 540, 2600, 1700, 2030, 1700, 2030, 650, 1870, 650]] },
+  { id: 'losanges', name: 'Les Losanges', theme: 'automne', w: 2300, h: 1400, cap: 10, diff: 3, hp: .9, n: 1.05, gold: 850, waves: 20, c: [[120, 330], [120, 700], [120, 1070]], g: [[2184, 330], [2184, 700], [2184, 1070]],
+    roc: [...cadre(2300, 1400, 150, 100, 2150, 1300), los(620, 290, 135, 95), los(870, 415, 135, 95), los(1120, 540, 135, 95), [1160, 700, 1420, 560, 1720, 700, 1420, 840], los(1120, 860, 135, 95), los(870, 985, 135, 95), los(620, 1110, 135, 95)] },
+  { id: 'colonnes', name: 'Les Colonnes', theme: 'volcan', w: 2620, h: 1480, cap: 12, diff: 4, hp: 8, n: 1.1, gold: 1000, waves: 20, c: [[120, 400], [120, 740], [120, 1080]], g: [[2504, 400], [2504, 740], [2504, 1080]],
+    roc: [...cadre(2620, 1480, 150, 130, 2470, 1350), [520, 60, 680, 60, 680, 290, 850, 440, 850, 520, 760, 610, 660, 610, 520, 440], [520, 1420, 680, 1420, 680, 1190, 850, 1040, 850, 960, 760, 870, 660, 870, 520, 1040],
+      bloc(1040, 60, 1380, 260), [1040, 380, 1420, 380, 1460, 430, 1460, 620, 1040, 620], bloc(1130, 712, 1330, 768), [1040, 860, 1460, 860, 1460, 1050, 1420, 1100, 1040, 1100], bloc(1040, 1220, 1380, 1420), [1620, 60, 1730, 60, 1730, 560, 1620, 500], [1620, 1420, 1730, 1420, 1730, 920, 1620, 980], [1840, 250, 1950, 250, 1950, 600, 2010, 680, 2010, 800, 1950, 880, 1950, 1230, 1840, 1230],
+      bloc(2060, 60, 2160, 480), bloc(2060, 1000, 2160, 1420)] },
+  { id: 'coeur', name: 'Le Cœur', theme: 'tombes', w: 2600, h: 1800, cap: 14, diff: 5, hp: .8, n: 1.15, gold: 1200, waves: 25, ring: 1, safe: 270, c: [[140, 900], [2460, 900], [1300, 140], [1300, 1660]], g: 4,
+    roc: cadre(2600, 1800, 170, 170, 2430, 1630) },
+];
+for (const L of GOULOTS) LEVELS.push(Object.assign(L, { lay: 'goulots', caves: L.c.length, gates: L.g.length || L.g }));
+
+// coins cassés de k pixels, puis bords découpés tous les 40 px : le dessin n'arrondit que les coins
+function taille(p, k = 20) { const o = [], n = p.length / 2; for (let i = 0; i < n; i++) { const P = j => [p[(j + n) % n * 2], p[(j + n) % n * 2 + 1]], a = P(i - 1), b = P(i), c = P(i + 1); for (const q of [a, c]) { const l = Math.hypot(q[0] - b[0], q[1] - b[1]), t = Math.min(k, l * .3) / l; o.push([b[0] + (q[0] - b[0]) * t, b[1] + (q[1] - b[1]) * t]); } } return o; }
+function hache(p, d = 40) { const o = []; p.forEach((a, i) => { const b = p[(i + 1) % p.length], n = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / d)); for (let k = 0; k < n; k++) o.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]); }); return o; }
+const dansPoly = (p, x, y) => { let r = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) { const a = p[i], b = p[j]; if ((a[1] > y) !== (b[1] > y) && x < a[0] + (y - a[1]) / (b[1] - a[1]) * (b[0] - a[0])) r = !r; } return r; };
+
+function buildGoulots(L) {
+  let seed = 7; for (const ch of L.id) seed = seed * 31 + ch.charCodeAt(0) | 0; const r = seeded(seed), { w, h } = L, ring = !!L.ring, cx = w / 2, cy = h / 2, S = 5, W = Math.ceil(w / S) + 1, H = Math.ceil(h / S) + 1;
+  const solid = L.roc.map(p => taille(p)), gates = [], caves = L.c.map(([x, y]) => ring && Math.abs(x - cx) < 9 ? { x, y, dx: 0, dy: y < cy ? 1 : -1 } : { x, y, dx: x < cx ? 1 : -1, dy: 0 });
+  if (ring) {   // une salle ronde autour de la citadelle, six gorges qui y mènent, des rochers à l'entrée des gorges
+    for (let i = 0; i < L.g; i++) { const a = i / L.g * 6.2832 + .3; gates.push({ x: cx + Math.cos(a) * 219, y: cy + Math.sin(a) * 219, a }); }
+    const N = 6, sq = 1.32; for (let i = 0; i < N; i++) { const a0 = i / N * 6.2832 + .26, a1 = a0 + 6.2832 / N, p = [], at = (R, a, k) => p.push(cx + Math.cos(a) * R * k, cy + Math.sin(a) * R); for (let k = 0; k <= 5; k++) at(415, a0 + .1 + (a1 - a0 - .2) * k / 5, 1.12); for (let k = 5; k >= 0; k--) at(585 + (k % 2) * 34, a0 + .11 + (a1 - a0 - .22) * k / 5, sq); solid.push(taille(p, 14)); }
+    for (let i = 0; i < N; i++) { const a = i / N * 6.2832 + .26, x = cx + Math.cos(a) * 690 * sq, y = cy + Math.sin(a) * 640; if (x > 300 && x < w - 300 && y > 260 && y < h - 260 && caves.every(c => Math.hypot(c.x - x, c.y - y) > 330)) solid.push(taille(octo(x, y, 62), 12)); }
+  } else for (const [x, y] of L.g) gates.push({ x, y, a: Math.PI });
+  const walk = new Uint8Array(W * H).fill(1); for (const p of solid) fillPoly(walk, W, H, S, p, 0);
+  const isl = solid.map(p => { let A = 0; p.forEach((a, i) => { const b = p[(i + 1) % p.length]; A += a[0] * b[1] - b[0] * a[1]; }); const s = A > 0 ? 1 : -1, q = hache(p), n = q.length;
+    // le haut de la roche : son bord avant recule, la falaise tient entre les deux
+    const top = q.map((v, i) => { const a = q[(i + n - 1) % n], b = q[(i + 1) % n], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, f = Math.max(0, -(b[0] - a[0]) * s / l); return [v[0], v[1] - 20 * f]; });
+    const c = p.reduce((s, v) => [s[0] + v[0] / p.length, s[1] + v[1] / p.length], [0, 0]); return { poly: q, top, x: c[0], y: c[1], R: 80, kind: 'roc' }; });
+  if (ring) { const p = Array.from({ length: 40 }, (_, i) => [cx + Math.cos(i / 40 * 6.2832) * 205, cy + Math.sin(i / 40 * 6.2832) * 205]); solid.push(p); fillPoly(walk, W, H, S, p, 0); isl.push({ poly: p, x: cx, y: cy, R: 205, kind: 'castle' }); }
+  const seul = walk.slice(), cap = c => { for (let k = 0; k <= 9; k++) { const x = c.x + (c.dx || 0) * k * 9, y = c.y + (c.dy || 0) * k * 9; fillPoly(walk, W, H, S, Array.from({ length: 20 }, (_, i) => [x + Math.cos(i * .314) * 54, y + Math.sin(i * .314) * 54]), 1); } }; caves.forEach(cap); if (!ring) gates.forEach(g => cap({ x: g.x, y: g.y, dx: -1, dy: 0 }));
+  const inn = edt(walk, W, H), out = edt(walk.map(v => 1 - v), W, H), bm = new Uint8Array(W * H), safe = L.safe || 330;
+  // on construit sur la roche, à moins de 120 px d'un couloir
+  for (let i = 0; i < bm.length; i++) { const x = i % W * S, y = (i / W | 0) * S; bm[i] = !walk[i] && !seul[i] && out[i] * S < 120 && x > 36 && y > 60 && x < w - 36 && y < h - 30 ? 1 : 0; }
+  const near = (l, R) => { for (const c of l) for (let y = Math.max(0, (c.y - R) / S | 0); y < Math.min(H, (c.y + R) / S); y++) for (let x = Math.max(0, (c.x - R) / S | 0); x < Math.min(W, (c.x + R) / S); x++) if ((x * S - c.x) ** 2 + (y * S - c.y) ** 2 < R * R) bm[y * W + x] = 0; }; near(caves, safe); near(gates, ring ? 200 : 210); if (ring) near([{ x: cx, y: cy }], 230);
+  const bd = edt(bm, W, H), c = 10, gw = Math.ceil(w / c) + 2, gh = Math.ceil(h / c) + 2, sdf = new Float32Array(gw * gh), build = new Float32Array(gw * gh), high = new Uint8Array(gw * gh);
+  const sd = (x, y) => { x = Math.max(0, Math.min(W - 1, x)); y = Math.max(0, Math.min(H - 1, y)); const i = y * W + x; return walk[i] ? inn[i] * S - 2.5 : -(out[i] * S - 2.5); };
+  for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) { const X = x * 2, Y = y * 2, i = y * gw + x; sdf[i] = (sd(X, Y) * 2 + sd(X + 1, Y) + sd(X - 1, Y) + sd(X, Y + 1) + sd(X, Y - 1)) / 6; build[i] = bd[Math.min(H - 1, Y) * W + Math.min(W - 1, X)] * S; }
+  const free = (x, y) => { const i = Math.min(H - 1, y / S | 0) * W + Math.min(W - 1, x / S | 0); return walk[i] ? 0 : out[i] * S; }, deco = [], flat = [];
+  for (let y = 26; y < h; y += 58) for (let x = 20; x < w; x += 62) { const X = x + (r() - .5) * 40, Y = y + (r() - .5) * 36; if (X > 0 && Y > 0 && free(X, Y) > 150 && [...caves, ...gates].every(q => (q.x - X) ** 2 + (q.y - Y) ** 2 > 140 * 140) && (!ring || Math.hypot(X - cx, Y - cy) > 260)) deco.push({ k: r() < .82 ? 'tree' : 'rock', x: X, y: Y, s: .8 + r() * .45, q: r() }); }
+  for (let i = 0; i < w * h / 9000; i++) { const X = r() * w, Y = r() * h, f = free(X, Y); if (f > 12) flat.push({ k: r() < .5 ? 'fl' : 'tuft', x: X, y: Y, q: r() }); else if (!f && r() < .35) flat.push({ k: 'peb', x: X, y: Y, q: r() }); }
+  const edges = solid.flatMap(p => p.map((a, i) => { const b = p[(i + 1) % p.length]; return [a[0], a[1], b[0], b[1]]; }));
+  return { L, w, h, c, gw, gh, sdf, build, high, caves, gates, isl, region: [], safe, deco, flat, ring, cx, cy, theme: THEMES[L.theme], solid, edges, net: 1 };
+}
+// Trajet d'un laser posé en x, y et tourné vers a : il sort de la roche, puis rebondit `n` fois sur les parois. Rien si la roche est trop épaisse devant lui.
+function rayon(M, x, y, a, len, n) {
+  let dx = Math.cos(a), dy = Math.sin(a), left = len, inside = M.solid.some(p => dansPoly(p, x, y)), start = inside; const pts = []; let px = x, py = y, last = -1; if (!inside) pts.push([x, y]);
+  for (let k = 0; k < 60 && left > 1; k++) {
+    let t = left, e = -1; for (let i = 0; i < M.edges.length; i++) { if (i === last) continue; const [ax, ay, bx, by] = M.edges[i], ex = bx - ax, ey = by - ay, d = dx * ey - dy * ex; if (Math.abs(d) < 1e-9) continue; const u = ((ax - px) * ey - (ay - py) * ex) / d, v = ((ax - px) * dy - (ay - py) * dx) / d; if (u > .01 && u < t && v >= 0 && v <= 1) { t = u; e = i; } }
+    px += dx * t; py += dy * t; left -= t; last = e; if (e < 0 || px < 0 || py < 0 || px > M.w || py > M.h) { if (!inside) pts.push([px, py]); break; }
+    const next = M.solid.some(p => dansPoly(p, px + dx * .5, py + dy * .5));
+    if (inside && !next) { if (start && len - left > 150) return null; pts.push([px, py]); inside = start = false; }
+    else if (!inside && next) { pts.push([px, py]); if (n-- <= 0) break; const [ax, ay, bx, by] = M.edges[e], l = Math.hypot(bx - ax, by - ay), nx = -(by - ay) / l, ny = (bx - ax) / l, q = 2 * (dx * nx + dy * ny); dx -= q * nx; dy -= q * ny; }
+  }
+  return pts.length > 1 ? pts : null;
+}
+if (typeof module !== 'undefined') module.exports = { THEMES, LEVELS, DIFFS, buildLevel, rayon, seeded };

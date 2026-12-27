@@ -3,9 +3,16 @@
   "description": "Un tower defense face à une horde qui coule comme un liquide. Chacun défend son château sur son écran. À plusieurs, c'est la même horde pour tous, et le meilleur score gagne.",
   "couleur": "#b5642a",
   "duree": { "min": 10, "max": 45 },
-  "joueurs": { "min": 1, "max": 16, "ideal": { "min": 2, "max": 8 } },
+  "joueurs": {
+    "min": 1,
+    "max": 16,
+    "ideal": { "min": 2, "max": 8 }
+  },
   "niveau": "moyen",
-  "genres": ["stratégie", "combat"],
+  "genres": [
+    "stratégie",
+    "combat"
+  ],
   "camps": "chacun",
   "ecran": "chacun",
   "telephone": false,
@@ -13,6 +20,7 @@
   "but": "Repousse le plus de vagues possible avant que ton château tombe. À plusieurs, le meilleur score gagne.",
   "regles": [
     "Pose tes canons sur les îlots, au bord du chemin des monstres. Impossible trop près des grottes.",
+    "Sur les cartes « goulots », le nombre de tourelles est limité : lasers, lance-flammes et mortiers se posent sur la roche, au bord des couloirs.",
     "Chaque monstre qui atteint une porte enlève des PV. À zéro, ton château tombe et ta partie s'arrête.",
     "Entre deux vagues, une carte est offerte au canon de ton choix. Les suivantes se paient en pièces.",
     "Marie les pouvoirs : feu et roche donnent lave, et l'huile d'une tour prend feu sous le tir d'une autre.",
@@ -24,6 +32,7 @@
     { "action": "Se déplacer sur la carte", "ordinateur": "Glisser, ou les flèches" },
     { "action": "Zoomer", "ordinateur": "Molette" },
     { "action": "Acheter un canon", "ordinateur": "C, puis clic sur un îlot" },
+    { "action": "Choisir ou réorienter une arme (goulots)", "ordinateur": "1 à 5, puis O" },
     { "action": "Lancer la vague, ou pause", "ordinateur": "Espace" },
     { "action": "Améliorer le canon choisi", "ordinateur": "U" },
     { "action": "Améliorer tous les canons à la suite", "ordinateur": "T" },
@@ -33,26 +42,60 @@
     { "action": "Menu et aide", "ordinateur": "M" }
   ],
   "options": [
-    { "id": "carte", "nom": "Carte", "defaut": "vallon", "choix": [
-      { "valeur": "vallon", "nom": "Le Vallon" },
-      { "valeur": "terrasses", "nom": "Les Terrasses" },
-      { "valeur": "dunes", "nom": "Les Dunes" },
-      { "valeur": "marais", "nom": "Le Marais" },
-      { "valeur": "citadelle", "nom": "La Citadelle" },
-      { "valeur": "col", "nom": "Le Col gelé" },
-      { "valeur": "tombes", "nom": "Les Mille Tombes" },
-      { "valeur": "volcan", "nom": "Le Volcan" },
-      { "valeur": "cristal", "nom": "La Mer de cristal" },
-      { "valeur": "siege", "nom": "Le Grand Siège" }
-    ] },
-    { "id": "difficulte", "nom": "Difficulté", "defaut": "1", "choix": [
-      { "valeur": "0", "nom": "Facile" }, { "valeur": "1", "nom": "Normal" }, { "valeur": "2", "nom": "Difficile" }, { "valeur": "3", "nom": "Cauchemar" }
-    ] },
-    { "id": "vagues", "nom": "Longueur", "defaut": "10", "choix": [
-      { "valeur": "5", "nom": "Courte, 5 vagues" }, { "valeur": "10", "nom": "Moyenne, 10 vagues" }, { "valeur": "toutes", "nom": "Toute la carte, 15 à 30 vagues" }
-    ] },
-    { "id": "horde", "nom": "Horde", "defaut": "nouvelle", "choix": [
-      { "valeur": "nouvelle", "nom": "Nouvelle à chaque partie" }, { "valeur": "1", "nom": "N° 1, toujours la même" }, { "valeur": "2", "nom": "N° 2, toujours la même" }, { "valeur": "3", "nom": "N° 3, toujours la même" }
-    ] }
+    {
+      "id": "carte",
+      "nom": "Carte",
+      "defaut": "vallon",
+      "choix": [
+        { "valeur": "vallon", "nom": "Le Vallon" },
+        { "valeur": "terrasses", "nom": "Les Terrasses" },
+        { "valeur": "dunes", "nom": "Les Dunes" },
+        { "valeur": "marais", "nom": "Le Marais" },
+        { "valeur": "citadelle", "nom": "La Citadelle" },
+        { "valeur": "col", "nom": "Le Col gelé" },
+        { "valeur": "tombes", "nom": "Les Mille Tombes" },
+        { "valeur": "volcan", "nom": "Le Volcan" },
+        { "valeur": "cristal", "nom": "La Mer de cristal" },
+        { "valeur": "siege", "nom": "Le Grand Siège" },
+        { "valeur": "coude", "nom": "Le Coude (goulots)" },
+        { "valeur": "vannes", "nom": "Les Deux Vannes (goulots)" },
+        { "valeur": "boucle", "nom": "La Boucle (goulots)" },
+        { "valeur": "losanges", "nom": "Les Losanges (goulots)" },
+        { "valeur": "colonnes", "nom": "Les Colonnes (goulots)" },
+        { "valeur": "coeur", "nom": "Le Cœur (goulots)" }
+      ]
+    },
+    {
+      "id": "difficulte",
+      "nom": "Difficulté",
+      "defaut": "1",
+      "choix": [
+        { "valeur": "0", "nom": "Facile" },
+        { "valeur": "1", "nom": "Normal" },
+        { "valeur": "2", "nom": "Difficile" },
+        { "valeur": "3", "nom": "Cauchemar" }
+      ]
+    },
+    {
+      "id": "vagues",
+      "nom": "Longueur",
+      "defaut": "10",
+      "choix": [
+        { "valeur": "5", "nom": "Courte, 5 vagues" },
+        { "valeur": "10", "nom": "Moyenne, 10 vagues" },
+        { "valeur": "toutes", "nom": "Toute la carte, 15 à 30 vagues" }
+      ]
+    },
+    {
+      "id": "horde",
+      "nom": "Horde",
+      "defaut": "nouvelle",
+      "choix": [
+        { "valeur": "nouvelle", "nom": "Nouvelle à chaque partie" },
+        { "valeur": "1", "nom": "N° 1, toujours la même" },
+        { "valeur": "2", "nom": "N° 2, toujours la même" },
+        { "valeur": "3", "nom": "N° 3, toujours la même" }
+      ]
+    }
   ]
 }

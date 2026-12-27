@@ -11,10 +11,11 @@ const STYLES = {
   ossuaire: { nm: 'Ossuaire', im: 'r_ossuaire', so: 'sombre', pr: 'statue' }, enfer: { nm: 'Porte des enfers', im: 'r_enfer', so: 'sombre', pr: 'brasero' }, vampire: { nm: 'Vampire', im: 'r_vampire', so: 'sombre', pr: 'statue' }, vigie: { nm: 'Vigie pirate', im: 'r_vigie', so: 'pierre', pr: 'banniere' }, serpent: { nm: 'Temple du serpent', im: 'r_serpent', so: 'pierre', pr: 'brasero' }, pagode: { nm: 'Pagode', im: 'r_pagode', so: 'pierre', pr: 'brasero' },
 };
 const cannonLevel = t => Math.min(16, t.lvl);
-const cannonStage = t => { const l = cannonLevel(t); return !t.sty || l < 2 ? 0 : l < 5 ? 1 : l < 8 ? 2 : l < 11 ? 3 : 4; };
+const cannonStage = t => { const l = cannonLevel(t); return !t.sty || l < 2 && !t.arme ? 0 : l < 5 ? 1 : l < 8 ? 2 : l < 11 ? 3 : 4; };
 const _from = [1, 2, 5, 8, 11], _step = [0, .07, .06, .05, .035];
 // À l'intérieur d'une étape, la tour grandit un peu à chaque niveau
-const cannonGrow = t => 1 + (cannonLevel(t) - _from[cannonStage(t)]) * _step[cannonStage(t)];
+// Cartes à goulots : peu de tours et toute la carte à l'écran, les petites sont dessinées plus grandes
+const _gros = [1.35, 1.32, 1.15, 1, 1], cannonGrow = t => (1 + (cannonLevel(t) - _from[cannonStage(t)]) * _step[cannonStage(t)]) * (MAP && MAP.L.cap ? _gros[cannonStage(t)] : 1);
 const TOWER_H = [46, 62, 92, 128, 168], SOCLE_UP = [0, 0, 5, 9, 12];
 const towerImg = (sty, s) => STYLES[sty].im || sty + '_' + s;
 // Éléments de base d'une tour, du premier reçu au dernier
@@ -98,6 +99,6 @@ function drawTower(c, t) {
 }
 // Portrait dans un carré, redessiné quand l'image arrive
 function cannonIcon(t, px, zoom = 1) {
-  const k = mkCv(px), c = k.getContext('2d'), q = { sty: t.sty, lvl: t.lvl, pal: t.pal, dna: t.dna, ess: [...t.ess || []], ups: [...t.ups || []], skins: [...t.skins || []] }, go = () => { if (!IMG['t_' + (cannonStage(q) ? towerImg(q.sty, cannonStage(q)) : 'base_1')]) return; const z = towerSize(q), R = Math.max(z.w, z.h + z.d) * 1.03 * (1 + Math.max(0, 1.3 - cannonStage(q) * .33) * .35), s = px / R * zoom; c.clearRect(0, 0, px, px); c.save(); c.translate(px / 2 - (z.x0 + z.w / 2) * s, px / 2 + (z.h - z.d) / 2 * s); c.scale(s, s); const g = c.createRadialGradient(0, 0, 2, 0, 0, z.w * .55); g.addColorStop(0, 'rgba(0,0,0,.5)'); g.addColorStop(1, 'rgba(0,0,0,0)'); c.save(); c.scale(1, .42); c.fillStyle = g; c.fillRect(-z.w, -z.w, z.w * 2, z.w * 2); c.restore(); drawTower(c, q); c.restore(); };
+  const k = mkCv(px), c = k.getContext('2d'), q = { arme: t.arme, sty: t.sty, lvl: t.lvl, pal: t.pal, dna: t.dna, ess: [...t.ess || []], ups: [...t.ups || []], skins: [...t.skins || []] }, go = () => { if (!IMG['t_' + (cannonStage(q) ? towerImg(q.sty, cannonStage(q)) : 'base_1')]) return; const z = towerSize(q), R = Math.max(z.w, z.h + z.d) * 1.03 * (1 + Math.max(0, 1.3 - cannonStage(q) * .33) * .35), s = px / R * zoom; c.clearRect(0, 0, px, px); c.save(); c.translate(px / 2 - (z.x0 + z.w / 2) * s, px / 2 + (z.h - z.d) / 2 * s); c.scale(s, s); const g = c.createRadialGradient(0, 0, 2, 0, 0, z.w * .55); g.addColorStop(0, 'rgba(0,0,0,.5)'); g.addColorStop(1, 'rgba(0,0,0,0)'); c.save(); c.scale(1, .42); c.fillStyle = g; c.fillRect(-z.w, -z.w, z.w * 2, z.w * 2); c.restore(); drawTower(c, q); c.restore(); };
   if (towerReady(q, go)) go(); return k;
 }

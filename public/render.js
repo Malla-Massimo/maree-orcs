@@ -166,7 +166,7 @@ void main(){ vec2 q=l; float ph=f.x,am=f.y;
         for (let i = 0; i < 7; i++) { const a = R() * TAU, v = 90 + R() * 190; this.part('dot', e.x, e.y - 4, Math.cos(a) * v, Math.sin(a) * v - 70, 3 + R() * 2, .5, '#ffcf7a', { g: 380, add: .7 }); } if (e.r > 60) this.shake = Math.max(this.shake, 7); break; }
       case 'combo': this.part('glow', e.x, e.y, 0, 0, 200, .45, e.c, { add: 1 }); this.part('ring', e.x, e.y, 0, 0, 40, .55, e.c, { grow: 330 }); for (let i = 0; i < 16; i++) { const a = i / 16 * TAU; this.part('star', e.x + Math.cos(a) * 18, e.y + Math.sin(a) * 12, Math.cos(a) * 170, Math.sin(a) * 120 - 40, 15, .6, i % 2 ? '#ffffff' : e.c, { drag: 2.4, add: .8 }); } break;
       case 'ring': this.part(e.frost ? 'ring' : 'ring', e.x, e.y, 0, 0, e.r * .5, .32, e.c, { grow: e.r * 4.7, a: e.a }); if (e.frost) for (let i = 0; i < 9; i++) { const a = R() * TAU, d = e.r * (.4 + R() * .6); this.part('star', e.x + Math.cos(a) * d, e.y + Math.sin(a) * d, 0, -14, 7, .5, '#e9fbff', { vr: 4, a: .9 }); } break;
-      case 'flame': for (let i = 0; i < 5; i++) { const a = e.a + (R() - .5) * 1.7 * e.arc, v = e.r * (1.9 + R() * .7), h = up(e.w); this.part('puff', e.x, e.y - h, Math.cos(a) * v, Math.sin(a) * v + h / .4, 9 + R() * 7, .4, i === 4 ? '#fff2c8' : e.c, { grow: 62, a: .8, rot: R() * 6, add: .7 }); } break;
+      case 'flame': if (e.fix) { this.jet(e); break; } for (let i = 0; i < 5; i++) { const a = e.a + (R() - .5) * 1.7 * e.arc, v = e.r * (1.9 + R() * .7), h = up(e.w); this.part('puff', e.x, e.y - h, Math.cos(a) * v, Math.sin(a) * v + h / .4, 9 + R() * 7, .4, i === 4 ? '#fff2c8' : e.c, { grow: 62, a: .8, rot: R() * 6, add: .7 }); } break;
       case 'wind': for (let i = 0; i < 2; i++) { const a = e.a + (R() - .5) * 1.8 * e.arc, v = e.r * 2.6; this.segs.push({ x: e.x, y: e.y - up(e.w), vx: Math.cos(a) * v, vy: Math.sin(a) * v + up(e.w) / .32, len: 24, life: .32, T: .32, c: i ? '#ffffff' : e.c, w: 6 }); } break;
       case 'bolt': if (e.t) { e.pts[0] = [e.t.x, e.t.y - up(e.t)]; this.part('glow', e.t.x, e.t.y - up(e.t), 0, 0, 46, .16, e.c, { add: 1 }); } for (let q = 1; q < e.pts.length; q++) { let [x, y] = e.pts[q - 1]; const [X, Y] = e.pts[q], n = Math.max(2, Math.hypot(X - x, Y - y) / 11 | 0), x0 = x, y0 = y; for (let i = 1; i <= n; i++) { const j = i < n ? 7 : 0, nx = x0 + (X - x0) * i / n + (R() - .5) * j, ny = y0 + (Y - y0) * i / n + (R() - .5) * j; this.segs.push({ x, y, x2: nx, y2: ny, life: .13, T: .13, c: e.c || '#ffe95c', w: 9 }); x = nx; y = ny; } this.part('glow', X, Y, 0, 0, 22, .12, e.c || '#fff6b0', { add: 1 }); } break;
       case 'beam': if (e.t) { e.x = e.t.x; e.y = e.t.y - up(e.t); this.part('glow', e.x, e.y, 0, 0, 44 + e.w * 2, .18, e.c, { add: 1 }); } this.segs.push({ x: e.x, y: e.y, x2: e.x2, y2: e.y2, life: .16, T: .16, c: e.c, w: e.w * 2.2 }, { x: e.x, y: e.y, x2: e.x2, y2: e.y2, life: .12, T: .12, c: '#ffffff', w: e.w }); break;
@@ -282,13 +282,14 @@ void main(){ vec2 q=l; float ph=f.x,am=f.y;
     // ceux qui viennent de tomber basculent et s'effacent
     if (this.corpses.length) { let k = 0; for (const c of this.corpses) { c.t += dt; if (c.t > .75) continue; const u = Math.min(1, c.t / .34), e = u * u, a = c.dir * -e * 1.45, al = Math.min(1, (.75 - c.t) * 3.2); c.x += c.vx * dt * (1 - u); const Y = c.y - c.fly * (1 - e), H = c.h * .46; this.q(c.f, c.x + Math.sin(a) * H, Y - Math.cos(a) * H, c.w * c.dir, c.h, a, ...c.c, al, 0); this.corpses[k++] = c; } this.corpses.length = k; this.flush(this.mobT); }
     // sous les tours : portée, cercles des alliés, halos
-    const sel = ui.sel; if (sel) this.sp('range', sel.x, sel.y, sel.st.range * 2, sel.st.range * 2, 0, '#ffffff', .75);
+    const sel = ui.sel; if (sel && FORMS[sel.form].fix) this.lane(sel, sel.dir, sel.st.range, sel.rays, '#ffffff'); else if (sel) this.rings(sel.x, sel.y, sel.st.range, FORMS[sel.form].min, '#ffffff', .75);
     const units = sim.units.filter(u => u.x > x0 - 60 && u.x < x1 + 60 && u.y > y0 - 60 && u.y < y1 + 60).sort((a, b) => a.y - b.y); for (const u of units) { const U = SUMMONS[u.k], a = Math.min(1, u.born * 3); this.sp('shadow', u.x, u.y + 1, U.size, U.size * .4, 0, '#000000', .5 * a); this.sp('ring', u.x, u.y + 1, U.size * .8, U.size * .36, 0, '#7fe6ff', .8 * a, .5); }
     this.flush(this.atlas); for (let k = 0; k < nv; k++) if (!under(od[k])) mob(od[k], 0); this.flush(this.mobT);
     for (const o of sim.zones) this.zoneTop(o, t); this.flush(this.atlas);
+    this.rays(sim, t, dt); this.flush(this.atlas);
     // tours et décor, mélangés du fond vers l'avant
     const list = sim.towers.filter(w => w.x > x0 - 160 && w.x < x1 + 160 && w.y > y0 - 60 && w.y < y1 + 220).sort((a, b) => a.y - b.y);
-    const g = ui.ghost, plain = g && g.cannon && { id: 0, ups: [], ess: [], made: [], lvl: 1, sty: null, form: 'boulet', col: '#e2574c' }; for (const w of list) this.cannon(w); if (plain) this.cannon(plain);
+    const g = ui.ghost, plain = g && g.cannon && (g.arme && ARMES[g.arme].form ? { id: 0, arme: g.arme, ups: [], ess: [], made: [], lvl: 1, dna: 0, sty: ARMES[g.arme].sty, form: ARMES[g.arme].form, col: ARMES[g.arme].col } : { id: 0, ups: [], ess: [], made: [], lvl: 1, sty: null, form: 'boulet', col: '#e2574c' }); for (const w of list) this.cannon(w); if (plain) this.cannon(plain);
     if (this.canDirty) { this.canDirty = false; gl.bindTexture(gl.TEXTURE_2D, this.canT); gl.generateMipmap(gl.TEXTURE_2D); }
     const bounce = w => { let g = this.grow.get(w.id); if (!g) this.grow.set(w.id, g = { lvl: w.lvl, t: 9 }); if (w.lvl > g.lvl) g.t = 0; g.lvl = w.lvl; g.t += dt || (g.t < 1 ? 1 / 60 : 0); return g.t; };
     // orbes des éléments, en orbite autour de la tour
@@ -329,11 +330,35 @@ void main(){ vec2 q=l; float ph=f.x,am=f.y;
     // aperçu de pose
     if (g && g.plan) { const p = g.plan, c = p.ok ? WALL.c : '#ff3b2e'; this.ghostWall(p, g, c); }
     else if (g && g.start !== undefined) { this.sp('ring', g.x, g.y, 46, 34, 0, g.ok ? WALL.c : '#ff3b2e', 1); this.sp('glow', g.x, g.y, 60, 44, 0, g.ok ? WALL.c : '#ff3b2e', .6, .6); }
+    else if (g && g.dir !== undefined) this.lane(g, g.dir, g.r, g.rays, g.ok ? '#ffffff' : '#ff3b2e');
+    else if (g && g.min) this.rings(g.x, g.y, g.r, g.min, g.ok ? '#ffffff' : '#ff3b2e', .95);
     else if (g) this.sp('range', g.x, g.y, g.r * 2, g.r * 2, 0, g.cannon ? g.ok ? '#ffffff' : '#ff3b2e' : '#ffe14a', .95);
     this.flush(this.atlas);
-    if (plain) { this.tower(plain, g.x, g.y, 1, 0, 1, .15, .1, g.ok ? 0 : .55, .9); this.flush(this.canT); }
+    if (plain) { this.tower(plain, g.x, g.y, cannonGrow(plain), 0, 1, .15, .1, g.ok ? 0 : .55, .9); this.flush(this.canT); }
     this.sky(sim, dt); this.flush(this.atlas);
   }
+  // ---------- Armes orientées ----------
+  rings(x, y, r, min, c, al) { this.sp('range', x, y, r * 2, r * 2, 0, c, al); if (min) this.sp('range', x, y, min * 2, min * 2, 0, '#ff8a4a', al * .8); }   // min : trop près, le mortier ne touche pas
+  // aperçu de ce qu'une arme orientée va toucher : tout le trajet du rayon, ou l'éventail des flammes
+  lane(o, dir, len, rays, c) {
+    const form = o.form || ARMES[o.arme].form, col = ARMES[o.arme].col, off = this.clock * 60 % 34;
+    if (FORMS[form].kind === 'laser') {
+      for (const p of rays || []) { let d = -off; this.seg(o.x, o.y, p[0][0], p[0][1], 9, c, .5, 0); for (let k = 1; k < p.length; k++) { const [ax, ay] = p[k - 1], [bx, by] = p[k], L = Math.hypot(bx - ax, by - ay) || 1, ux = (bx - ax) / L, uy = (by - ay) / L; this.seg(ax, ay, bx, by, 24, col, .5, .3); this.seg(ax, ay, bx, by, 7, c, .5, 0); for (; d < L; d += 34) if (d > 0) this.seg(ax + ux * d, ay + uy * d, ax + ux * Math.min(L, d + 17), ay + uy * Math.min(L, d + 17), 9, c, 1, 0); d -= L; if (k < p.length - 1) { this.sp('glow', bx, by, 54, 54, 0, col, .9, .8); this.sp('ball', bx, by, 13, 13, 0, c, 1); } } }
+      if (!rays || !rays.length) this.seg(o.x, o.y, o.x + Math.cos(dir) * 150, o.y + Math.sin(dir) * 150, 9, c, 1, 0);
+    } else { const a = o.arc || FORMS[form].arc * Math.sqrt(o.st ? o.st.area : 1) + (o.st ? (o.st.count - 1) * .13 : 0), X = u => o.x + Math.cos(dir + u) * len, Y = u => o.y + Math.sin(dir + u) * len; for (let i = -6; i <= 6; i++) this.seg(o.x, o.y, X(a * i / 6), Y(a * i / 6), 26, col, .16, .3); for (const u of [-a, a]) this.seg(o.x, o.y, X(u), Y(u), 8, c, .95, 0); for (let i = -6; i < 6; i++) this.seg(X(a * i / 6), Y(a * i / 6), X(a * (i + 1) / 6), Y(a * (i + 1) / 6), 8, c, .95, 0); }
+  }
+  // Rayons permanents : à plein pendant la vague, en veille entre deux
+  rays(sim, t, dt) {
+    const on = sim.state === 'wave' && sim.n > 0; for (const w of sim.towers) if (w.rays && w.rays.length && !(w.jam > 0)) {
+      const s = cannonStage(w), th = (FORMS[w.form].w * 2.2 + s * 1.6) * Math.sqrt(w.st.area), fl = 1 + Math.sin(this.clock * 31 + w.id * 2) * .09, k = on ? 1 : .32, h = cannonReach(w) * .72; this.sp('glow', w.x, w.y - h, 40 + s * 12, 40 + s * 12, 0, w.col, .8 * k, 1);
+      for (const p of w.rays) for (let i = 1; i < p.length; i++) {   // le premier trait part de la tour, sans coude, et rejoint le sol à la première paroi
+        const [ax, ay] = i > 1 ? p[i - 1] : [w.x, w.y - h], [bx, by] = p[i], last = i === p.length - 1; this.seg(ax, ay, bx, by, th * 5 * fl, w.col, .34 * k, 1); this.seg(ax, ay, bx, by, th * 2.1 * fl, w.col, .95 * k, .9); this.seg(ax, ay, bx, by, th * .8, '#ffffff', k, .8);
+        this.sp('glow', bx, by, th * (last ? 5 : 7) * fl, th * (last ? 5 : 7) * fl, 0, w.col, .9 * k, 1); if (on && dt && Math.random() < .16) { const a = Math.random() * TAU; this.part('star', bx, by, Math.cos(a) * 90, Math.sin(a) * 70 - 30, 7, .3, i & 1 ? '#ffffff' : w.col, { g: 200, add: .9 }); }
+      }
+    }
+  }
+  // jet continu du lance-flammes
+  jet(e) { const R = Math.random, h = cannonReach(e.w) * .55; for (let i = 0; i < 4; i++) { const a = e.a + (R() - .5) * 1.8 * e.arc, L = .42 + R() * .12, v = e.r / L * (.72 + R() * .22), m = 16; this.part(i === 3 ? 'flame' : 'puff', e.x + Math.cos(e.a) * m, e.y - h + Math.sin(e.a) * m * .6, Math.cos(a) * v, Math.sin(a) * v + h / L, 10 + R() * 8, L, i === 0 ? '#fff0b8' : i === 1 ? '#ffb347' : e.c, { grow: 88, a: .85, rot: R() * 6, vr: 3, add: .8 }); } if (R() < .25) this.part('fume', e.x + Math.cos(e.a) * e.r * .8, e.y + Math.sin(e.a) * e.r * .8, Math.cos(e.a) * 40, -46, 20, .9, '#2c2622', { a: .4, grow: 40 }); }
   // ---------- Murs, taupinières, trajets et météo ----------
   spriteH(n, x, y, h, al = 1, col = null, ta = 0) { const s = SPR.deco.s[n], w = h * s[2] / s[3], c = col ? rgb(col) : [0, 0, 0]; this.q(this.S[n], x + (.5 - s[4]) * w, y + (.5 - s[5]) * h, w, h, 0, c[0], c[1], c[2], col ? ta : 0, al, 0); return w; }
   mound(i, sim, dt) {   // un monstre enterré : une motte de terre qui avance

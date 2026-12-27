@@ -5,7 +5,7 @@ const $ = id => document.getElementById(id), fr = v => Math.floor(v).toLocaleStr
 const SALON = window.Salon || null;   // dans le hub : partie commune, voir salon.js
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('orcs.' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('orcs.' + k, JSON.stringify(v)); } catch { } }, del(k) { try { localStorage.removeItem('orcs.' + k); } catch { } } };
 
-let sim = null, R = null, speed = 1, paused = false, modal = null, buy = false, wallK = null, wallA = null, mouse = null, won = false, level = store.get('level', 0);
+let sim = null, R = null, speed = 1, paused = false, modal = null, buy = false, wallK = null, wallA = null, arme = 'canon', vise = null, mouse = null, won = false, level = store.get('level', 0);
 const ui = { sel: null, wall: null, paths: null, ghost: null, placing: false };
 const seen = new Set(store.get('seen3', []));                       // améliorations déjà obtenues, toutes parties confondues
 const codex = new Set([...store.get('codex', [])].filter(k => ESS[k]));   // éléments et combos déjà obtenus
@@ -29,6 +29,9 @@ const copy = src => { const k = document.createElement('canvas'); k.width = src.
 const mobC = {}, mobs = c => copy(mobC[c] || (mobC[c] = mobIcon(c, 72)));
 const essC = {}, ess = k => copy(essC[k] || (essC[k] = essIcon(k, 96)));
 const plain = () => cannonIcon({ id: 0, ups: [], ess: [], made: [], lvl: 1, sty: null, form: 'boulet', col: '#e2574c' }, 200);
+// Cartes à goulots : l'arme choisie, et celle qu'on est en train d'orienter ({ x, y, dir } avant la pose, plus t pour une tour déjà posée)
+const AK = Object.keys(ARMES), price = () => sim.cost(sim.L.cap ? arme : null), oriented = k => sim.L.cap && ARMES[k].form && FORMS[ARMES[k].form].fix;
+const armeIcon = k => ARMES[k].form ? cannonIcon({ arme: k, dna: 0, ups: [], ess: [], made: [], lvl: 1, sty: ARMES[k].sty, form: ARMES[k].form, col: ARMES[k].col }, 200) : plain();
 const unitC = {}, uIcon = k => { const c = copy(unitC[k] || (unitC[k] = unitIcon(k, 160))); c.className = 'un'; return c; };
 // remplace chaque <i data-ess="..."> par sa pastille
 const icons = root => { root.querySelectorAll('i[data-ess]').forEach(e => e.replaceWith(ess(e.dataset.ess))); root.querySelectorAll('i[data-unit]').forEach(e => e.replaceWith(uIcon(e.dataset.unit))); };
@@ -48,7 +51,9 @@ const zMin = () => Math.min(VW / MAP.w, VH / MAP.h), zMax = 2.4;
 function clampCam() { const z = cam.z = Math.max(zMin(), Math.min(zMax, cam.z)), hw = VW / 2 / z, hh = VH / 2 / z; cam.x = hw * 2 >= MAP.w ? MAP.w / 2 : Math.max(hw, Math.min(MAP.w - hw, cam.x)); cam.y = hh * 2 >= MAP.h ? MAP.h / 2 : Math.max(hh, Math.min(MAP.h - hh, cam.y)); }
 const toWorld = (x, y) => ({ x: (x - VW / 2) / cam.z + cam.x, y: (y - VH / 2) / cam.z + cam.y });
 function zoomAt(f, x, y) { const p = toWorld(x, y); cam.z = Math.max(zMin(), Math.min(zMax, cam.z * f)); cam.x = p.x - (x - VW / 2) / cam.z; cam.y = p.y - (y - VH / 2) / cam.z; clampCam(); }
-function startCam() { cam.z = Math.max(zMin(), Math.min(1, Math.max(VW / 1750, VH / 1150))); const a = MAP.ring ? { x: MAP.cx, y: MAP.cy } : { x: GATES[0].x, y: GATES.reduce((s, g) => s + g.y, 0) / GATES.length }; cam.x = a.x; cam.y = a.y; clampCam(); }
+function startCam() {
+  if (MAP.L.cap) { cam.z = zMin(); cam.x = MAP.w / 2; cam.y = MAP.h / 2; clampCam(); return; }   // carte à goulots : toute la carte à l'écran
+  cam.z = Math.max(zMin(), Math.min(1, Math.max(VW / 1750, VH / 1150))); const a = MAP.ring ? { x: MAP.cx, y: MAP.cy } : { x: GATES[0].x, y: GATES.reduce((s, g) => s + g.y, 0) / GATES.length }; cam.x = a.x; cam.y = a.y; clampCam(); }
 let fine = 1, slow = 0;   // machine lente : on dessine un peu moins fin plutôt que de saccader, la vue ne bouge pas
 function resize() { const r = stage.getBoundingClientRect(); dpr = Math.min(2, devicePixelRatio || 1) * fine; VW = r.width || 1; VH = r.height || 1; gl.width = Math.round(VW * dpr); gl.height = Math.round(VH * dpr); if (MAP) clampCam(); }
 new ResizeObserver(resize).observe(stage);
@@ -72,19 +77,35 @@ mini.addEventListener('pointerdown', e => { mini.setPointerCapture(e.pointerId);
 const side = $('side'), body = document.createElement('div'); body.style.cssText = 'display:flex;flex-direction:column;gap:10px'; side.append(mini, body);
 let sideKey = '';
 function panel(force) {
-  if (!sim) return; if (ui.wall && !sim.walls.includes(ui.wall)) ui.wall = null; const t = ui.sel, W = ui.wall, b = sim.state === 'build', key = W ? ['w', W.id, W.lvl].join() : t ? ['t', t.id, t.lvl, t.mode, t.medals, b, sim.evo].join() : ['s', buy, wallK, sim.towers.map(t => t.id + '.' + t.lvl + (t.medals ? 'm' : '')).join('_'), b, sim.evo, b ? buyable().length : 0, codex.size, found.size].join();
+  if (!sim) return; if (ui.wall && !sim.walls.includes(ui.wall)) ui.wall = null; const t = ui.sel, W = ui.wall, b = sim.state === 'build', key = W ? ['w', W.id, W.lvl].join() : t ? ['t', t.id, t.lvl, t.mode, t.medals, b, sim.evo].join() : ['s', buy, arme, vise ? 1 : 0, wallK, sim.towers.map(t => t.id + '.' + t.lvl + (t.medals ? 'm' : '')).join('_'), b, sim.evo, b ? buyable().length : 0, codex.size, found.size].join();
   if (key !== sideKey || force) { sideKey = key; W ? wallPanel(W) : t ? cannonPanel(t) : shopPanel(); }
   if (W) return wallLive(W);
   if (t) { if ($('up')) $('up').disabled = !sim.can(t, 'or'); $('kills').textContent = `${fr(t.kills)} / ${fr(t.goal)} victimes`; $('kbar').style.width = Math.min(100, t.kills / t.goal * 100) + '%'; }
+  else if (sim.L.cap) body.querySelectorAll('.ar').forEach(e => e.classList.toggle('no', sim.full() || sim.gold < sim.cost(e.dataset.a)));
   else $('buy').classList.toggle('no', sim.gold < sim.cost());
 }
+// Arsenal des cartes à goulots : cinq armes, peu de places
+function arsenal() {
+  const n = sim.towers.length, m = sim.L.cap, A = ARMES[arme];
+  return `<div class="box cap"><h3>Tourelles : ${n} / ${m}</h3><div class="pips">${Array.from({ length: m }, (_, i) => `<i${i < n ? ' class="on"' : ''}></i>`).join('')}</div>${sim.full() ? '<p>Limite atteinte. Vends une tour pour en poser une autre.</p>' : ''}</div>
+  <div id="ars">${AK.map((k, i) => `<button class="ar${buy && arme === k ? ' on' : ''}" data-a="${k}" title="Touche ${i + 1}"><span><b>${ARMES[k].nm}</b><span class="cost">${fr(sim.cost(k))} pièces</span></span><kbd>${i + 1}</kbd></button>`).join('')}</div>
+  <div class="box"><p style="margin:0">${vise ? '<b>Oriente-la</b> avec la souris, puis clique pour valider. Échap pour annuler.' : buy ? `${A.tx} ${oriented(arme) ? 'Clique la roche au bord d’un couloir, puis choisis sa direction.' : 'Clique la roche au bord d’un couloir pour la poser.'}` : wallK !== null ? WALL.tx + ' Clique le départ, puis l’arrivée.' : 'Peu de tourelles, donc tout est dans le placement : vise les goulots, aligne les lasers sur les couloirs, et fais passer la horde en feu dans les rayons.'}</p></div>`;
+}
+function pick(k) { if (!sim.L.cap || vise && vise.t) return; ui.sel = ui.wall = null; wallK = wallA = vise = null; if (buy && arme === k) buy = false; else if (sim.full()) { snd('no'); toast(`Limite atteinte : ${sim.L.cap} tourelles`); buy = false; } else if (sim.gold < sim.cost(k)) { snd('no'); toast('Pas assez d’or'); buy = false; } else { arme = k; buy = true; } panel(true); }
+// pose l'arme choisie, ou tourne une tour déjà posée ; vrai si c'est fait
+function aimAt(p) { if (Math.hypot(p.x - vise.x, p.y - vise.y) > 6) vise.dir = Math.atan2(p.y - vise.y, p.x - vise.x); }
+function aimDone(more) {
+  const v = vise, k = v.t ? v.t.arme : arme; if (!sim.aimOk(v.x, v.y, k, v.dir)) { snd('no'); toast('Trop de roche dans cette direction'); return; }
+  if (v.t) sim.turn(v.t, v.dir); else if (!sim.place(v.x, v.y, false, k, v.dir)) { snd('no'); vise = null; panel(true); return; }
+  vise = null; snd('buy'); if (v.t || !more || sim.full() || sim.gold < price()) buy = false; panel(true); autosave();
+}
 function shopPanel() {
-  body.innerHTML = `<button id="buy" class="${buy ? 'on' : ''}" title="Touche C"><span><b>Canon</b><span class="cost">${fr(sim.cost())} pièces</span></span></button>
-  <div class="box"><p style="margin:0">${buy ? 'Touche un îlot pour le poser, hors des cercles rouges autour des grottes. Les plateaux donnent +18 % de portée. Échap pour annuler, Maj pour en poser plusieurs.' : wallK !== null ? WALL.tx + ' Clique le départ, puis l’arrivée.' : 'Une tour a besoin de place, et chacune coûte plus cher que la précédente : peu de tours, bien évoluées, et des rivières maudites pour guider la horde devant elles.'}</p></div>
+  body.innerHTML = (sim.L.cap ? arsenal() : `<button id="buy" class="${buy ? 'on' : ''}" title="Touche C"><span><b>Canon</b><span class="cost">${fr(sim.cost())} pièces</span></span></button>
+  <div class="box"><p style="margin:0">${buy ? 'Touche un îlot pour le poser, hors des cercles rouges autour des grottes. Les plateaux donnent +18 % de portée. Échap pour annuler, Maj pour en poser plusieurs.' : wallK !== null ? WALL.tx + ' Clique le départ, puis l’arrivée.' : 'Une tour a besoin de place, et chacune coûte plus cher que la précédente : peu de tours, bien évoluées, et des rivières maudites pour guider la horde devant elles.'}</p></div>`) + `
   ${towersHTML()}
   ${reactHTML(liveCombos())}
   <button class="sm" id="codex">Carnet des combos (${[...codex].filter(k => ESS[k].tier > 1).length + found.size} / ${ESS_KEYS.length - BASES.length + REACT_KEYS.length})</button>`;
-  $('buy').prepend(plain()); $('buy').onclick = toggleBuy; $('codex').onclick = grimoire; towersOn();
+  if (sim.L.cap) body.querySelectorAll('.ar').forEach(e => { e.prepend(armeIcon(e.dataset.a)); e.onclick = () => pick(e.dataset.a); }); else { $('buy').prepend(plain()); $('buy').onclick = toggleBuy; } $('codex').onclick = grimoire; towersOn();
 }
 // Toutes les tours au même endroit : on les fait évoluer sans aller les chercher sur la carte
 const ranked = () => [...sim.towers].sort((a, b) => b.kills - a.kills || a.id - b.id);
@@ -129,13 +150,14 @@ function cannonPanel(t) {
   <div class="box"><b>Prochain palier de victimes</b><div class="bar"><i id="kbar"></i></div><span id="kills"></span></div>
   ${t.ess.length || t.ups.length || Object.keys(t.sum).length ? `<div class="box"><h3>Ses pouvoirs</h3>${powersHTML(t) || '<p>Tir renforcé.</p>'}</div>` : ''}
   ${reactHTML(sim.combosOf(t), 'Réagit avec tes autres tours')}
-  <div class="modes" title="Cible préférée">${Object.entries(MODES).map(([k, v]) => `<button class="sm${t.mode === k ? ' on' : ''}" data-m="${k}">${v}</button>`).join('')}</div>
+  ${F.fix ? b ? '<button class="sm" id="turn" title="Touche O">Réorienter</button>' : '' : `<div class="modes" title="Cible préférée">${Object.entries(MODES).map(([k, v]) => `<button class="sm${t.mode === k ? ' on' : ''}" data-m="${k}">${v}</button>`).join('')}</div>`}
   <div class="row"><button class="sm" id="sell">Vendre : +${fr(t.inv * .7)}</button><button class="sm" id="shut">Fermer</button></div>`;
   $('hd').prepend(cannonIcon(t, 420)); icons(body); side.scrollTop = top;
-  body.querySelectorAll('[data-w]').forEach(e => e.onclick = () => cards(t, e.dataset.w)); $('prv').onclick = () => step(-1); $('nxt').onclick = () => step(1); $('all').onclick = () => { ui.sel = null; panel(); side.scrollTop = 0; }; $('sell').onclick = sell; $('shut').onclick = () => { ui.sel = null; panel(); };
+  body.querySelectorAll('[data-w]').forEach(e => e.onclick = () => cards(t, e.dataset.w)); $('prv').onclick = () => step(-1); $('nxt').onclick = () => step(1); $('all').onclick = () => { ui.sel = null; panel(); side.scrollTop = 0; }; $('sell').onclick = sell; if ($('turn')) $('turn').onclick = turnSel; $('shut').onclick = () => { ui.sel = null; panel(); };
   body.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { t.mode = b.dataset.m; t.userMode = true; panel(); });
 }
-function toggleBuy() { ui.sel = ui.wall = null; wallK = wallA = null; if (!buy && sim.gold < sim.cost()) { snd('no'); toast('Pas assez d’or'); } else buy = !buy; panel(true); }
+function turnSel() { const t = ui.sel; if (!t || !FORMS[t.form].fix || sim.state !== 'build') return; vise = { t, x: t.x, y: t.y, dir: t.dir }; ui.sel = null; panel(true); toast('Choisis la direction'); }
+function toggleBuy() { if (sim.L.cap) return pick(arme); ui.sel = ui.wall = null; wallK = wallA = null; if (!buy && sim.gold < sim.cost()) { snd('no'); toast('Pas assez d’or'); } else buy = !buy; panel(true); }
 function up() { const t = ui.sel; if (!t || !sim.can(t, 'or')) return snd('no'); cards(t, 'or'); }
 function sell() { if (!ui.sel) return; sim.sell(ui.sel); ui.sel = null; snd('buy'); panel(true); autosave(); }
 
@@ -143,7 +165,7 @@ function sell() { if (!ui.sel) return; sim.sell(ui.sel); ui.sel = null; snd('buy
 // Fin de vague : une barre en bas propose les canons ; on peut aussi cliquer le canon sur la carte.
 let evoKey = '';
 function evoBar() {
-  const on = started && sim.state === 'build' && !buy && wallK === null && sim.towers.length && !modal, med = on ? sim.towers.filter(t => t.medals) : [], show = on && (sim.evo > 0 || med.length > 0), key = show ? [sim.evo, ...(sim.evo ? sim.towers : med).map(t => t.id + ':' + t.lvl + ':' + t.medals)].join() : '';
+  const on = started && sim.state === 'build' && !buy && !vise && wallK === null && sim.towers.length && !modal, med = on ? sim.towers.filter(t => t.medals) : [], show = on && (sim.evo > 0 || med.length > 0), key = show ? [sim.evo, ...(sim.evo ? sim.towers : med).map(t => t.id + ':' + t.lvl + ':' + t.medals)].join() : '';
   if (key === evoKey) return; evoKey = key; $('evo').hidden = !show; $('marks').replaceChildren(); if (!show) return;
   const l = (sim.evo ? [...sim.towers] : med).sort((a, b) => (b.kills - (b.wk || 0)) - (a.kills - (a.wk || 0)));
   $('evo').innerHTML = `<div class="et"><b>${sim.evo ? `Vague ${sim.wave} repoussée ! Choisis un canon à faire évoluer` : 'Palier de victimes atteint : évolution offerte'}</b></div><div class="el"></div>`;
@@ -172,7 +194,7 @@ function cardHTML(t, c, i) {
 let deal = null;
 function cards(t, why, list, again) {
   if (!sim.can(t, why)) return snd('no'); const h = sim.hand(t, why); deal = { t, why, list }; ui.hot = null; autosave(); const cost = why === 'or' ? ` : ${fr(sim.upCost(t))} pièces` : '';
-  open('cards', `<div class="ch" id="chd"><div><h2>${sim.title(t)}, niveau ${t.lvl}</h2><p>${WHY[why]}${cost}. Choisis une carte.</p><div class="has">${t.ess.length ? 'Il a déjà : ' + t.ess.map(k => `<span>${I(k)}${ESS[k].nm}</span>`).join('') : 'Canon de base : la carte choisie lui donne son style et sa façon de tirer.'}</div></div></div>
+  open('cards', `<div class="ch" id="chd"><div><h2>${sim.title(t)}, niveau ${t.lvl}</h2><p>${WHY[why]}${cost}. Choisis une carte.</p><div class="has">${t.ess.length ? 'Il a déjà : ' + t.ess.map(k => `<span>${I(k)}${ESS[k].nm}</span>`).join('') : t.arme ? ARMES[t.arme].tx : 'Canon de base : la carte choisie lui donne son style et sa façon de tirer.'}</div></div></div>
   <div id="cards" class="n${h.length}">${h.map((c, i) => cardHTML(t, c, i)).join('')}</div><div class="act"><button class="big alt" id="nope">${chain ? 'Passer cette tour' : again ? 'Arrêter là' : why === 'vague' ? 'Choisir un autre canon' : 'Plus tard'}</button>${chain ? `<button class="big alt" id="stopc">Arrêter là</button>` : ''}</div>`);
   $('dlg').classList.add('wide'); $('chd').prepend(cannonIcon(t, 300)); icons($('dlg')); $('dlg').querySelectorAll('[data-pv]').forEach(e => { const q = cannonIcon(sim.preview(t, h[+e.dataset.pv]), 330); q.className = 'pv'; e.prepend(q); }); $('nope').onclick = () => { close(); if (chain) { chain.add(t.id); nextChain(); } }; if ($('stopc')) $('stopc').onclick = () => { chain = null; close(); panel(true); }; $('cards').querySelectorAll('.ca').forEach(b => b.onclick = () => take(+b.dataset.i));
 }
@@ -187,7 +209,7 @@ function close() { modal = null; $('ov').hidden = true; $('dlg').classList.remov
 const DCOL = ['', '#4fae35', '#3f9be0', '#e08a1a', '#d8432f', '#7a2fa0'];
 const thumbs = {}; let thumbJob = 0;
 function lazyThumbs() {   // une vignette par image, pour garder la page fluide
-  const job = ++thumbJob, todo = LEVELS.filter(L => !thumbs[L.id]);
+  const job = ++thumbJob, todo = LEVELS.filter(L => !thumbs[L.id]).sort((a, b) => !!b.cap - !!a.cap);
   const next = () => { if (job !== thumbJob || modal !== 'title' || !todo.length) return; const L = todo.shift(); R.shot(buildLevel(L), 330).then(cv => { thumbs[L.id] = cv.toDataURL('image/jpeg', .85); paint(L.id); setTimeout(next, 30); }); };
   const paint = id => { const e = $('dlg').querySelector(`[data-l="${id}"] .im`); if (e) e.style.backgroundImage = `url(${thumbs[id]})`; }; for (const id in thumbs) paint(id); setTimeout(next, 60);
 }
@@ -202,7 +224,7 @@ function title() {
   const sv = store.get('save3', null), best = bests(), L = sv && LEVELS.find(l => l.id === sv.sim.level);
   open('title', `<h1>Marée d'orcs</h1><p>Pose tes tours, fais-les évoluer, et marie leurs pouvoirs : l’huile prend feu, la glace fond, l’eau conduit la foudre. Choisis une difficulté, puis une carte.</p>
   <div id="hard">${HARD.map((h, i) => `<button class="hd${i === hard ? ' on' : ''}" data-h="${i}" style="--c:${h.c}"><b>${h.nm}</b>${h.tx}</button>`).join('')}</div>
-  <div id="lv">${LEVELS.map((l, i) => `<button class="lv" data-l="${l.id}" data-i="${i}" style="--d:${DCOL[l.diff]}"><div class="im"></div><span><b>${l.name}</b><i class="df" style="font-style:normal" title="${DIFFS[l.diff]}">${'★'.repeat(l.diff)}</i> ${l.waves} vagues<br><em class="rt" style="font-style:normal"></em><span class="rec" style="padding:0">${HARD.map((h, k) => `<i title="${h.nm} : ${(best[l.id] || [])[k] ? 'vague ' + best[l.id][k] : 'jamais jouée'}" style="--c:${h.c};--w:${Math.min(100, ((best[l.id] || [])[k] || 0) / l.waves * 100)}%"></i>`).join('')}</span></span></button>`).join('')}</div>
+  ${[['Goulots d’étranglement', 'Peu de tourelles, cinq armes au choix : lasers, lance-flammes, mortiers. Tout est dans le placement.', 1], ['Grandes marées', 'Autant de tours que tu peux en payer, et des rivières pour guider la horde.', 0]].map(([h, x, c]) => `<h3 class="sec">${h}<small>${x}</small></h3><div class="lvs${c ? ' six' : ''}">${LEVELS.map((l, i) => !l.cap === !c ? `<button class="lv" data-l="${l.id}" data-i="${i}" style="--d:${DCOL[l.diff]}"><div class="im"></div><span><b>${l.name}</b><i class="df" style="font-style:normal" title="${DIFFS[l.diff]}">${'★'.repeat(l.diff)}</i> ${l.waves} vagues${l.cap ? `, ${l.cap} tourelles` : ''}<br><em class="rt" style="font-style:normal"></em><span class="rec" style="padding:0">${HARD.map((h, k) => `<i title="${h.nm} : ${(best[l.id] || [])[k] ? 'vague ' + best[l.id][k] : 'jamais jouée'}" style="--c:${h.c};--w:${Math.min(100, ((best[l.id] || [])[k] || 0) / l.waves * 100)}%"></i>`).join('')}</span></span></button>` : '').join('')}</div>`).join('')}
   <div class="act">${sv && L ? `<button class="big" id="res">Reprendre : ${L.name}, ${HARD[sv.sim.hard ?? 1].nm.toLowerCase()}, vague ${sv.sim.wave + 1}</button>` : ''}${canFull ? '<button class="big alt" id="tfull">Plein écran</button>' : ''}<button class="big alt" id="tcodex">Carnet</button><button class="big alt" id="thelp">Aide</button></div>`);
   $('dlg').querySelectorAll('.lv').forEach(b => b.onclick = () => { audio(); fresh(+b.dataset.i, hard); });
   const showH = () => { $('dlg').querySelectorAll('.hd').forEach((b, i) => b.classList.toggle('on', i === hard)); $('dlg').querySelectorAll('.lv').forEach(b => { const v = (best[b.dataset.l] || [])[hard], W = LEVELS[+b.dataset.i].waves; b.querySelector('.rt').textContent = v ? v >= W ? 'Château sauvé !' : `Record : vague ${v}` : 'Jamais jouée'; }); }; showH();
@@ -258,6 +280,7 @@ const back = () => sim && started ? close() : title();
 function help() {
   open('info', `<h1>Comment jouer</h1><div class="box" id="list"><h3>La horde</h3><p>Les monstres sortent des grottes et coulent vers les portes du château comme un liquide : ils remplissent les bassins, se partagent autour des îlots et accélèrent dans les goulets. Une rivière maudite détourne le courant. Chacun qui passe enlève des PV, et plus ils passent d'affilée, plus ça fait mal.</p>
   <h3 style="margin-top:12px">Les canons</h3><p>Pose-les sur les îlots, au milieu du chemin des monstres. Les bords de la carte, les abords des portes et le bassin devant chaque grotte ne sont pas constructibles : la horde a toujours le temps de se répandre avant tes premiers tirs.</p>
+  <h3 style="margin-top:12px">Les cartes à goulots</h3><p>Le nombre de tourelles est limité, alors chaque place compte. Tu choisis l’arme avant de la poser sur la roche : ${AK.map(k => `<b>${ARMES[k].nm}</b> : ${ARMES[k].tx.charAt(0).toLowerCase() + ARMES[k].tx.slice(1)}`).join(' ')} Un laser et un lance-flammes ne visent pas : tu choisis leur direction, et tu peux la changer entre deux vagues. Devant les grottes, la horde est à l’abri : attends-la plus loin.</p>
   <h3 style="margin-top:12px">Au sol, en l’air, sous terre</h3><p>Toute la horde suit les mêmes chemins entre les îlots. Les volants passent au-dessus de la foule et ignorent les flaques au sol. Les fouisseurs passent dessous : tant qu’ils sont enterrés, seuls les explosions, les flaques et les effets leur font vraiment mal.</p>
   <h3 style="margin-top:12px">Ce que tu sais avant la vague</h3><p>En facile, tout : quantités par grotte et trajets. En normal, les grottes et les quantités ; passe la souris dessus pour le détail. En difficile et en cauchemar, rien. Mais sur une même carte et une même difficulté, les vagues reviennent à l'identique à chaque essai : apprends-les, anticipe, va plus loin.${SALON ? '' : ' Le menu permet de changer de horde.'}</p>
   <h3 style="margin-top:12px">La rivière maudite</h3><p>Trace-la d’un point à un autre, en travers d’un passage. L’eau arrête ceux qui marchent, la brume ceux qui volent, le ver ceux qui creusent : toute la horde change de route. Au niveau 2, l’orage foudroie et ralentit. Au niveau 3, le ver géant dévore. Tu en as peu : une de plus aux vagues 10 et 19. Il faut toujours laisser un passage, alors fais-le passer devant tes tours.</p>
@@ -266,7 +289,7 @@ function help() {
   <h3 style="margin-top:12px">Les combos</h3><p>Une carte dorée se mélange avec ce que le canon a déjà : Feu + Roche donne Lave. La carte montre le résultat avant que tu la prennes.</p>
   <h3 style="margin-top:12px">Les réactions entre tours</h3><p>Certaines tours laissent des flaques : huile, eau, glace, boue, acide, ronces… Quand une autre tour tire dessus avec le bon élément, ça réagit : huile + feu explose, glace + feu fond, eau + foudre électrocute tout le monde.</p>
   <h3 style="margin-top:12px">Les familles de monstres</h3><p>${FAMS.map(f => `<b>${f.nm}</b> : ${f.tx.charAt(0).toLowerCase() + f.tx.slice(1)}`).join(' ')}</p>
-  <h3 style="margin-top:12px">Commandes</h3><p>Glisse pour te déplacer, molette ou pincement pour zoomer, flèches aussi. C : canon, U : améliorer la tour choisie, T : améliorer les tours à la suite, Tab : tour suivante, 1 à 5 : choisir une carte, R : creuser une rivière, M : menu, F : plein écran, Espace : vague ou pause, Échap : annuler.</p></div>
+  <h3 style="margin-top:12px">Commandes</h3><p>Glisse pour te déplacer, molette ou pincement pour zoomer, flèches aussi. C : canon, U : améliorer la tour choisie, T : améliorer les tours à la suite, Tab : tour suivante, 1 à 5 : choisir une carte, ou une arme sur les cartes à goulots, O : réorienter une arme, R : creuser une rivière, M : menu, F : plein écran, Espace : vague ou pause, Échap : annuler.</p></div>
   <div class="act"><button class="big" id="ok">${started ? 'Retour au jeu' : 'Retour'}</button></div>`);
   $('ok').onclick = back;
 }
@@ -326,7 +349,7 @@ function load(i, h, then, hd) {   // la carte est dessinée après l'affichage d
   level = i; store.set('level', i); open('load', `<h1>${LEVELS[i].name}</h1><p>On dessine la carte…</p>`);
   setTimeout(() => {
     sim = new Sim({ level: LEVELS[i], hard: h, horde: hd || hordeOf(LEVELS[i].id, h), seen, deck: makeDeck(Math.random, store.get('styles', {})) }); R.setMap(MAP); R.forget(); miniBase(); for (const f of floats) f.e.remove(); floats.length = 0; bossC = -1;
-    ui.sel = ui.ghost = ui.wall = ui.paths = wallK = wallA = null; buy = false; won = false; paused = false; $('pause').classList.remove('on'); ui.hot = null; deal = null; evoKey = '?'; chain = null; sideKey = hudKey = '';
+    ui.sel = ui.ghost = ui.wall = ui.paths = wallK = wallA = vise = null; arme = 'canon'; buy = false; won = false; paused = false; $('pause').classList.remove('on'); ui.hot = null; deal = null; evoKey = '?'; chain = null; sideKey = hudKey = '';
     $('caves').innerHTML = CAVES.map(() => '<span class="cave"></span>').join(''); [...$('caves').children].forEach((e, i) => { e.onpointerenter = v => tip(caveTip(i), v.clientX, v.clientY); e.onpointerleave = noTip; }); $('gates').innerHTML = GATES.map(() => '<span class="gate"></span>').join(''); started = true; document.body.classList.add('play'); resize(); startCam(); close(); if (then) then(); hud(); panel(true);
   }, 40);
 }
@@ -335,19 +358,19 @@ function usedStyle(sty) { const h = store.get('styles', {}); h[sty] = [store.get
 function fresh(i, h = hard) { store.set('partie', store.get('partie', 0) + 1); store.del('save3'); load(i, h); }
 function resume(s) { load(Math.max(0, LEVELS.findIndex(l => l.id === s.sim.level)), s.sim.hard ?? 1, () => { sim.load(s.sim); won = !!s.won; R.forget(); }, s.sim.horde); }
 function autosave() { if (started && sim && sim.state === 'build') SALON ? SALON.garder(sim.save()) : store.set('save3', { sim: sim.save(), won }); }
-function startWave() { if (modal || !sim) return; if (sim.state === 'build' && sim.evo && sim.towers.length) { buy = false; wallK = wallA = null; snd('no'); $('evo').classList.remove('bump'); void $('evo').offsetWidth; $('evo').classList.add('bump'); return toast('Choisis d’abord un canon à faire évoluer'); } if (!sim.startWave()) return; ui.paths = null; noTip(); snd('wave'); { const neuf = sim.cur.fams.filter(f => !met.has(f)); if (neuf.length) { for (const f of neuf) met.add(f); store.set('fams', [...met]); } toast(`Vague ${sim.wave} : ${sim.cur.name}`, neuf.length ? neuf.slice(0, 2).map(f => `${FAMS[f].nm} : ${FAMS[f].tx}`).join(' ') : ''); } buy = false; panel(); }
+function startWave() { if (modal || !sim) return; if (sim.state === 'build' && sim.evo && sim.towers.length) { buy = false; wallK = wallA = vise = null; snd('no'); $('evo').classList.remove('bump'); void $('evo').offsetWidth; $('evo').classList.add('bump'); return toast('Choisis d’abord un canon à faire évoluer'); } if (!sim.startWave()) return; ui.paths = null; noTip(); snd('wave'); { const neuf = sim.cur.fams.filter(f => !met.has(f)); if (neuf.length) { for (const f of neuf) met.add(f); store.set('fams', [...met]); } toast(`Vague ${sim.wave} : ${sim.cur.name}`, neuf.length ? neuf.slice(0, 2).map(f => `${FAMS[f].nm} : ${FAMS[f].tx}`).join(' ') : ''); } buy = false; vise = null; panel(); }
 function audio() { if (!ac) try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch { } if (ac && ac.state === 'suspended') ac.resume(); }
 
 // ---------- Saisie ----------
 const loc = e => { const r = gl.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
 const ptr = new Map(); let moved = 0, pinch = 0;
 gl.addEventListener('pointerdown', e => {
-  if (!sim) return; audio(); if (e.button === 2) { if (wallA) wallA = null; else { buy = false; wallK = null; } panel(true); return; }
+  if (!sim) return; audio(); if (e.button === 2) { if (wallA) wallA = null; else if (vise) { if (vise.t) ui.sel = vise.t; vise = null; } else { buy = false; wallK = null; } panel(true); return; }
   gl.setPointerCapture(e.pointerId); const [x, y] = loc(e); ptr.set(e.pointerId, { x, y }); mouse = { x, y }; if (ptr.size === 1) { moved = 0; if (wallK !== null && !wallA) { const q = toWorld(x, y); if (!sim.wallStart(q.x, q.y)) wallA = { x: q.x, y: q.y, sx: x, sy: y, neuf: true }; } } else { moved = 99; pinch = 0; if (wallA && wallA.neuf) wallA = null; }
 });
 gl.addEventListener('pointermove', e => {
-  if (!sim) return; const [x, y] = loc(e), p = ptr.get(e.pointerId); mouse = { x, y }; if (!p) return;
-  if (ptr.size === 1) { moved += Math.hypot(x - p.x, y - p.y); if (moved > 6 && !(wallA && wallA.neuf)) { gl.classList.add('drag'); cam.x -= (x - p.x) / cam.z; cam.y -= (y - p.y) / cam.z; clampCam(); } }
+  if (!sim) return; const [x, y] = loc(e), p = ptr.get(e.pointerId); mouse = { x, y }; if (vise && ptr.size < 2) aimAt(toWorld(x, y)); if (!p) return;
+  if (ptr.size === 1) { moved += Math.hypot(x - p.x, y - p.y); if (moved > 6 && !(wallA && wallA.neuf) && !vise) { gl.classList.add('drag'); cam.x -= (x - p.x) / cam.z; cam.y -= (y - p.y) / cam.z; clampCam(); } }
   p.x = x; p.y = y;
   if (ptr.size === 2) { const [a, b] = [...ptr.values()], d = Math.hypot(a.x - b.x, a.y - b.y), mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2; if (pinch) { cam.x -= (mx - pinch.x) / cam.z; cam.y -= (my - pinch.y) / cam.z; zoomAt(d / pinch.d, mx, my); } pinch = { d, x: mx, y: my }; }
 });
@@ -357,8 +380,13 @@ gl.addEventListener('pointerup', e => {
   const had = lift(e); if (!had || modal || e.button) return; const p = toWorld(...loc(e));
   // rivière et nuage : on clique le départ puis l'arrivée, ou on glisse de l'un à l'autre
   if (wallA) { const [x, y] = loc(e), a = wallA; if (a.neuf && Math.hypot(x - a.sx, y - a.sy) < 14) { a.neuf = false; snd('shot'); return; } if (a.neuf || moved <= 6) setWall(sim.wallLine(a.x, a.y, p.x, p.y), e.shiftKey); return; }
+  if (vise) { if (moved < 90) { aimAt(p); aimDone(e.shiftKey); } return; }
   if (moved > 6) return;
   if (wallK !== null) { snd('no'); toast(sim.wallStart(p.x, p.y)); return; }
+  if (buy && sim.L.cap) {
+    const no = sim.gold < price() ? 'Pas assez d’or' : sim.canPlace(p.x, p.y) ? '' : sim.full() ? `Limite atteinte : ${sim.L.cap} tourelles` : CAVES.some(c => Math.hypot(c.x - p.x, c.y - p.y) < MAP.safe) ? 'Trop près d’une grotte' : bil(SDF, p.x, p.y) > -6 ? 'Pose-la sur la roche, au bord du couloir' : 'Impossible de construire ici'; if (no) { snd('no'); toast(no); return; }
+    vise = { x: p.x, y: p.y, dir: sim.face(p.x, p.y) }; if (oriented(arme)) { snd('shot'); panel(true); } else aimDone(e.shiftKey); return;
+  }
   if (buy) { const t = sim.place(p.x, p.y); if (!t) { snd('no'); toast(sim.gold < sim.cost() ? 'Pas assez d’or' : CAVES.some(c => Math.hypot(c.x - p.x, c.y - p.y) < MAP.safe) ? 'Trop près d’une grotte' : 'Impossible de construire ici'); return; } snd('buy'); if (!e.shiftKey || sim.gold < sim.cost()) buy = false; panel(true); autosave(); return; }
   let b = null, bd = 1; for (const t of sim.towers) { const d0 = ((t.x - p.x) ** 2 + (t.y - p.y) ** 2) / Math.max(30, 24 / cam.z, cannonFoot(t) * 1.4) ** 2, z = towerSize(t), g = cannonGrow(t), on = Math.abs(t.x - p.x) < z.w * g * .36 && p.y < t.y && p.y > t.y - z.h * g * .92 ? .9 : 2; for (const d of [d0, on]) if (d < bd) { bd = d; b = t; } } ui.sel = b; ui.wall = null; if (!b) ui.wall = wallUnder(p); panel(); if (b) { side.scrollTop = 0; if (sim.can(b, 'vague')) cards(b, 'vague'); else if (sim.can(b, 'victimes')) cards(b, 'victimes'); }
 });
@@ -369,7 +397,7 @@ addEventListener('keydown', e => {
   const k = e.key.toLowerCase(); if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (k === 'f') return void full(); if (modal === 'info' && k === 'escape') return back(); if (modal === 'cards') { const n = /^(Digit|Numpad)([1-5])$/.exec(e.code); if (k === 'escape') { chain = null; close(); } else if (n) take(n[2] - 1); return; } if (modal || !sim) return;
   if (k.startsWith('arrow')) { e.preventDefault(); held.add(e.key); }
-  else if (k === 'c') toggleBuy(); else if (k === 'm') gameMenu(); else if (k === 't') startChain(); else if (k === 'tab') { e.preventDefault(); step(e.shiftKey ? -1 : 1); } else if (k === 'r' || /^(Digit|Numpad)1$/.test(e.code)) toggleWall(); else if (k === 'escape') { if (wallA) wallA = null; else buy = false, wallK = ui.sel = ui.wall = null; panel(true); } else if (k === ' ') { e.preventDefault(); if (document.activeElement) document.activeElement.blur(); sim.state === 'build' ? startWave() : togglePause(); }
+  else if (k === 'c') toggleBuy(); else if (k === 'm') gameMenu(); else if (k === 't') startChain(); else if (k === 'tab') { e.preventDefault(); step(e.shiftKey ? -1 : 1); } else if (k === 'o') turnSel(); else if (sim.L.cap && /^(Digit|Numpad)[1-5]$/.test(e.code)) pick(AK[e.code.slice(-1) - 1]); else if (k === 'r' || /^(Digit|Numpad)1$/.test(e.code)) { vise = null; toggleWall(); } else if (k === 'escape') { if (wallA) wallA = null; else if (vise) { if (vise.t) ui.sel = vise.t; vise = null; } else buy = false, wallK = ui.sel = ui.wall = null; panel(true); } else if (k === ' ') { e.preventDefault(); if (document.activeElement) document.activeElement.blur(); sim.state === 'build' ? startWave() : togglePause(); }
   else if (k === 'u') up(); else if (k === 'delete') sell(); else if (k === '+' || k === '=') zoomAt(1.2, VW / 2, VH / 2); else if (k === '-') zoomAt(1 / 1.2, VW / 2, VH / 2);
 });
 function togglePause() { paused = !paused; $('pause').classList.toggle('on', paused); if (paused) toast('Pause'); }
@@ -405,6 +433,11 @@ function badges() {   // les pourcentages suivent leur porte ; hors champ, ils r
   const l = $('gates').children; for (let i = 0; i < l.length; i++) { const g = GATES[i], ox = MAP.ring ? Math.cos(g.a) * 62 : -72, oy = MAP.ring ? Math.sin(g.a) * 46 : 0, x = (g.x + ox - cam.x) * cam.z + VW / 2, y = (g.y + oy - cam.y) * cam.z + VH / 2, cx = Math.max(30, Math.min(VW - 30, x)), cy = Math.max(76, Math.min(VH - 96, y)); l[i].style.opacity = x === cx && y === cy ? 1 : .6; l[i].style.transform = `translate(${cx}px,${cy}px) translate(-50%,-50%)`; }
   const k = $('caves').children; for (let i = 0; i < k.length; i++) { const c = CAVES[i], x = (c.x + c.dx * 95 - cam.x) * cam.z + VW / 2, y = (c.y + (c.dy ? c.dy * 110 : -92) - cam.y) * cam.z + VH / 2, cx = Math.max(88, Math.min(VW - 88, x)), cy = Math.max(100, Math.min(VH - 150, y)); k[i].style.opacity = x === cx && y === cy ? 1 : .72; k[i].style.transform = `translate(${cx}px,${cy}px) translate(-50%,-50%)`; }
 }
+// aperçu d'une arme : sa portée, ou tout ce que son rayon et ses flammes vont balayer
+function armeGhost(m) {
+  const v = vise, t = v && v.t, k = t ? t.arme : arme, A = ARMES[k], F = FORMS[A.form || 'boulet'], S = t ? t.st : null, x = v ? v.x : m.x, y = v ? v.y : m.y, r = S ? S.range : F.range, g = { cannon: !t, arme: k, x, y, r, min: F.min, ok: v ? sim.aimOk(x, y, k, v.dir) : sim.canPlace(x, y) }; if (!F.fix || !v && !g.ok) return g;
+  g.dir = v ? v.dir : sim.face(x, y); if (S) g.st = S; if (F.kind === 'laser') g.rays = S ? sim.beams({ ...t, dir: g.dir }) : [rayon(MAP, x, y, g.dir, r, F.reb)].filter(Boolean); return g;
+}
 let lt = performance.now(), acc = 0, hb = 0;
 function frame(now) {
   requestAnimationFrame(frame); const rd = Math.min(.05, Math.max(0, (now - lt) / 1000)); lt = now; if (!sim || !started) return;
@@ -415,9 +448,9 @@ function frame(now) {
   }
   if (held.size && !modal) { const v = 900 * rd / cam.z; cam.x += (held.has('ArrowRight') - held.has('ArrowLeft')) * v; cam.y += (held.has('ArrowDown') - held.has('ArrowUp')) * v; clampCam(); }
   evoBar(); markStep(); floatStep(run ? rd : 0);
-  const m = mouse && toWorld(mouse.x, mouse.y); ui.placing = buy;
-  ui.ghost = m && buy ? { cannon: true, x: m.x, y: m.y, r: FORMS.boulet.range * (canBuildAt(m.x, m.y) && highAt(m.x, m.y) ? 1.18 : 1), ok: sim.canPlace(m.x, m.y) } : m && wallK !== null ? wallA && !(wallA.neuf && Math.hypot(mouse.x - wallA.sx, mouse.y - wallA.sy) < 14) ? { start: 1, plan: sim.wallLine(wallA.x, wallA.y, m.x, m.y) } : { start: 0, x: m.x, y: m.y, why: sim.wallStart(m.x, m.y) } : null; if (ui.ghost && ui.ghost.why !== undefined) ui.ghost.ok = !ui.ghost.why; traceTag(ui.ghost); ui.sdt = run ? rd * speed : 0;
-  stage.classList.toggle('placing', buy || wallK !== null); sounds(); R.cam = { x: cam.x, y: cam.y, z: cam.z * gl.width / VW }; R.consume(sim); R.draw(sim, run ? rd * Math.min(speed, 2) : 0, ui); badges();
+  const m = mouse && toWorld(mouse.x, mouse.y); ui.placing = buy && !vise;
+  ui.ghost = vise || m && buy && sim.L.cap ? armeGhost(m) : m && buy ? { cannon: true, x: m.x, y: m.y, r: FORMS.boulet.range * (canBuildAt(m.x, m.y) && highAt(m.x, m.y) ? 1.18 : 1), ok: sim.canPlace(m.x, m.y) } : m && wallK !== null ? wallA && !(wallA.neuf && Math.hypot(mouse.x - wallA.sx, mouse.y - wallA.sy) < 14) ? { start: 1, plan: sim.wallLine(wallA.x, wallA.y, m.x, m.y) } : { start: 0, x: m.x, y: m.y, why: sim.wallStart(m.x, m.y) } : null; if (ui.ghost && ui.ghost.why !== undefined) ui.ghost.ok = !ui.ghost.why; traceTag(ui.ghost); ui.sdt = run ? rd * speed : 0;
+  stage.classList.toggle('placing', buy || !!vise || wallK !== null); sounds(); R.cam = { x: cam.x, y: cam.y, z: cam.z * gl.width / VW }; R.consume(sim); R.draw(sim, run ? rd * Math.min(speed, 2) : 0, ui); badges();
   if (hb % 30 === 0) ui.paths = sim.state === 'build' && sim.H.info > 1 ? findPaths() : null;
   if (++hb % 6 === 0) { hud(); panel(); hoverMob(rd * 6); } if (hb % 8 === 0) { miniDraw(); dial(); }
 }

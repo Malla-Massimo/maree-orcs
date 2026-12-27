@@ -19,7 +19,7 @@ const WEATHER = {
   brume:    { nm: 'Brume maudite',      c: '#a8d8b8', s: 22, range: .8, rise: .25, tx: 'On voit mal, et un monstre sur quatre se relève.' },
   lune:     { nm: 'Lune de sang',       c: '#ff5a4a', s: 22, spd: [1.22, 1.22, 1.22], gold: 1.5, tx: 'La horde enrage et court, mais rapporte moitié plus de pièces.' },
 };
-const WX_POOL = { vallon: ['orage', 'vent'], terrasses: ['vent', 'orage', 'brume'], dunes: ['sable', 'seisme'], marais: ['crue', 'brume'], citadelle: ['orage', 'seisme'], col: ['blizzard', 'vent'], tombes: ['lune', 'brume', 'seisme'], volcan: ['meteores', 'seisme'], cristal: ['orage', 'lune', 'vent'], siege: Object.keys(WEATHER) };
+const WX_POOL = { vallon: ['orage', 'vent'], terrasses: ['vent', 'orage', 'brume'], dunes: ['sable', 'seisme'], marais: ['crue', 'brume'], citadelle: ['orage', 'seisme'], col: ['blizzard', 'vent'], tombes: ['lune', 'brume', 'seisme'], volcan: ['meteores', 'seisme'], cristal: ['orage', 'lune', 'vent'], siege: Object.keys(WEATHER), coude: ['orage', 'vent'], vannes: ['blizzard', 'vent'], boucle: ['sable', 'seisme'], losanges: ['vent', 'orage', 'brume'], colonnes: ['meteores', 'seisme'], coeur: ['lune', 'brume', 'orage'] };
 // Trois couches : 0 au sol, 1 dans les airs, 2 sous terre. Chaque obstacle n'arrête que la sienne.
 const LAYERS = [{ nm: 'au sol', c: '#ffa04a', key: '1' }, { nm: 'volants', c: '#7fdcff', key: '2' }, { nm: 'sous terre', c: '#d6a06a', key: '3' }];
 // L'obstacle : un seul, qui arrête tout le monde. cost : prix pour la longueur ref ; len : longueur maximale ; max : nombre au départ (+1 aux vagues 10 et 19, +1 sur les très grandes cartes)

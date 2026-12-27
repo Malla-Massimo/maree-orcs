@@ -47,3 +47,9 @@ test("une seule adresse ne peut pas prendre toutes les salles ni toutes les conn
   l[0].close(); await pause(100); const encore = await ouvre("10.0.0.1"); let place = false; encore.on("message", () => (place = true)); encore.send(JSON.stringify({ t: "entrer", salle: "neuve", id: "x", cle: "x" })); await pause(150); assert.equal(place, true);   // sa salle vide est libérée
   await pause(1200); assert.equal(l.slice(20, 48).filter((ws) => ws.readyState === 1).length, 0);   // muettes : raccrochées
 });
+test("les cartes du jeu, du serveur et de la fiche sont les mêmes", async () => {
+  const { readFileSync } = await import("node:fs"), vm = await import("node:vm");
+  const jeu = JSON.parse(vm.runInNewContext(`${readFileSync("public/maps.js", "utf8")};JSON.stringify(LEVELS.map((l) => [l.id, l.waves]))`)).sort(), serveur = /const VAGUES = (\{.*?\});/.exec(readFileSync("serveur.js", "utf8"))[1];
+  assert.deepEqual(Object.entries(vm.runInNewContext(`(${serveur})`)).sort(), jeu);
+  assert.deepEqual(JSON.parse(readFileSync("hub/jeu.json", "utf8")).options.find((o) => o.id === "carte").choix.map((c) => c.valeur).sort(), jeu.map(([id]) => id));
+});
