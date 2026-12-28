@@ -142,11 +142,14 @@ function powersHTML(t) {
   for (const k in t.sum) if (t.sum[k].n) l.unshift(`<div class="ess"><i data-unit="${k}"></i><div><b>${unitNm(t, k)}</b>${unitLine(t, k)}</div></div>`);
   for (const a of t.ups) if (a.pr) l.push(`<div class="ess">${I(a.el)}<div><b>${a.name}</b>${procLine(a.pr, pw)}</div></div>`);
   const bonus = t.ups.filter(a => a.cond).map(a => condLine(a)); if (bonus.length) l.push(`<div class="ess solo"><b>Bonus</b>${bonus.join('<br>')}</div>`);
+  const fu = fused(t); if (fu) l.unshift(`<div class="ess solo"><b>Fusion ${STYLES[t.sty].nm} × ${STYLES[fu].nm}</b>${ARMS[fu][0]} : ${RIDERS[ARMS[fu][1]].txt(ARMS[fu][2])}</div>`);
   return l.join('');
 }
+// « Style romain », ou la fusion de deux styles
+const styleNm = t => fused(t) ? `Fusion ${STYLES[t.sty].nm.toLowerCase()} × ${STYLES[fused(t)].nm.toLowerCase()}` : `Style ${STYLES[t.sty].nm.toLowerCase()}`;
 function cannonPanel(t) {
   const S = t.st, F = FORMS[t.form], b = sim.state === 'build', top = side.scrollTop;
-  body.innerHTML = `<div class="nav"><button class="sm" id="prv" aria-label="Tour précédente">‹</button><button class="sm" id="all">Toutes les tours</button><button class="sm" id="nxt" aria-label="Tour suivante">›</button></div><div class="box"><div class="head" id="hd"><div><h3>${sim.title(t)}</h3>Niveau ${t.lvl}<br>${t.sty ? `Style ${STYLES[t.sty].nm.toLowerCase()}<br>` : ''}${cap1(F.tag)}</div></div>
+  body.innerHTML = `<div class="nav"><button class="sm" id="prv" aria-label="Tour précédente">‹</button><button class="sm" id="all">Toutes les tours</button><button class="sm" id="nxt" aria-label="Tour suivante">›</button></div><div class="box"><div class="head" id="hd"><div><h3>${sim.title(t)}</h3>Niveau ${t.lvl}<br>${t.sty ? `${styleNm(t)}<br>` : ''}${cap1(F.tag)}</div></div>
   <dl><dt>Dégâts/s sur un monstre</dt><dd>${dec(sim.dps(t).one)}</dd><dt>Dégâts/s sur la foule</dt><dd>${dec(sim.dps(t).crowd)}</dd><dt>Portée</dt><dd>${dec(S.range)}</dd><dt>Coups critiques</dt><dd>${Math.round(S.crit * 100)} %</dd></dl></div>
   ${b && sim.evo ? '<button class="big alt evb" data-w="vague">Évolution offerte<small>5 cartes au choix</small></button>' : ''}${b && t.medals ? `<button class="big alt evb star" data-w="victimes">Palier atteint !${t.medals > 1 ? ` (x${t.medals})` : ''}<small>4 cartes au choix</small></button>` : ''}
   ${b ? `<button class="big evb" id="up" data-w="or" title="Touche U">Améliorer<small>${fr(sim.upCost(t))} pièces, autant de fois que tu peux payer</small></button>` : '<div class="box"><p style="margin:0">Les améliorations se choisissent entre deux vagues.</p></div>'}
@@ -190,7 +193,7 @@ function cardHTML(t, c, i) {
   const syn = c.mix ? `<div class="cb"><b>COMBO !</b><div class="rec">${I(c.mix.with)}+${I(c.el)}=${I(c.mix.to)}</div><small>${ESS[c.mix.with].nm} + ${ESS[c.el].nm} = ${ESS[c.mix.to].nm}</small></div>` : c.syn ? `<div class="cb li"><b>COMBO avec ${I(c.syn)} ${ESS[c.syn].nm}</b></div>` : '';
   const had = new Set(sim.combosOf(t)), rx = sim.combosOf(q).filter(k => !had.has(k)).slice(0, 2), team = rx.length ? `<div class="tm"><b>Avec tes autres tours</b>${rx.map(k => `<span style="--c:${REACT[k].c}">${reactNm(k)} : ${REACT[k].nm}</span>`).join('')}</div>` : '';
   const kind = c.mix ? 'Combo' : { elem: 'Nouvel élément', power: 'Nouveau pouvoir', stat: 'Réglage', summon: 'Invocation' }[c.fam];
-  return `<button class="ca${c.mix ? ' mix' : ''}" data-i="${i}" style="--c:${r.col}"><span class="rr">${r.name}</span><span class="ic" data-pv="${i}">${c.fam === 'stat' ? statIcon(c.riders[0][0]) : c.inv ? `<i data-unit="${c.inv}"></i>` : I(el)}</span><b class="nm">${c.name}</b><span class="kd">${kind}</span>
+  return `<button class="ca${c.mix ? ' mix' : ''}" data-i="${i}" style="--c:${r.col}"><span class="rr">${r.name}</span><span class="ic" data-pv="${i}">${c.fam === 'stat' ? statIcon(c.riders[0][0]) : c.inv ? `<i data-unit="${c.inv}"></i>` : I(el)}</span><b class="nm">${c.name}</b><span class="kd">${kind}</span>${q.sty !== t.sty || fused(q) !== fused(t) ? `<span class="nf">${styleNm(q)}${fused(q) ? ` : ${RIDERS[ARMS[fused(q)][1]].txt(ARMS[fused(q)][2])}` : ''}</span>` : ''}
   <span class="tx">${what}</span>${q.form !== t.form ? `<span class="nf">Nouveau tir : ${FORMS[q.form].tag}</span>` : ''}
   <span class="sts">${top.map(([n, a, b, u]) => `<span>${n}</span><span class="${b < a ? 'dn' : 'gr'}">${dec(a)} → ${dec(b)}${u}</span>`).join('')}</span>${syn}${team}<span class="kn">${i + 1}</span></button>`;
 }
@@ -202,7 +205,7 @@ function cards(t, why, list, again) {
   $('dlg').classList.add('wide'); $('chd').prepend(cannonIcon(t, 300)); icons($('dlg')); $('dlg').querySelectorAll('[data-pv]').forEach(e => { const q = cannonIcon(sim.preview(t, h[+e.dataset.pv]), 330); q.className = 'pv'; e.prepend(q); }); $('nope').onclick = () => { close(); if (chain) { chain.add(t.id); nextChain(); } }; if ($('stopc')) $('stopc').onclick = () => { chain = null; close(); panel(true); }; $('cards').querySelectorAll('.ca').forEach(b => b.onclick = () => take(+b.dataset.i));
 }
 function take(i) {
-  if (!deal) return; const { t, why, list } = deal, raw = !t.sty, c = sim.choose(t, why, i); if (!c) return snd('no'); if (raw) usedStyle(t.sty); deal = null; let news = false; if (c.fam !== 'stat' && c.el) learn(c.el); if (c.mix) news = learn(c.mix.to);
+  if (!deal) return; const { t, why, list } = deal, was = t.sty, c = sim.choose(t, why, i); if (!c) return snd('no'); if (t.sty !== was) usedStyle(t.sty); deal = null; let news = false; if (c.fam !== 'stat' && c.el) learn(c.el); if (c.mix) news = learn(c.mix.to);
   store.set('seen3', [...seen].slice(-3000)); close(); snd(c.mix ? 'win' : 'up'); toast(c.mix ? `${ESS[c.mix.to].nm} !${news ? ' Nouveau combo' : ''}` : c.name); if (!list) { ui.sel = t; show(t); } panel(true); autosave(); if (chain) nextChain(); else if (why === 'or' && sim.can(t, 'or')) cards(t, 'or', list, true);   // tant qu'il y a de l'or, la main suivante s'ouvre
 }
 

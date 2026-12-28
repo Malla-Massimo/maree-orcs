@@ -150,10 +150,27 @@ E2(2, 'lumiere+metal', 'radium', 'Radium', 'au radium', '#6dffb0', 'atome', 'ray
 E2(2, 'lumiere+arcane', 'miracle', 'Miracle', 'miraculeux', '#fff6d0', 'etoile', 'onde', { luck: .5, crit: .1 }, ['kill', 'heal', 1.4], ['nth', 'orbital', 1]);
 E2(2, 'ombre+metal', 'faucheuse', 'Faucheuse', 'de la faucheuse', '#3f3f55', 'lame', 'onde', { crit: .12, dmg: .3 }, ['kill', 'exec', 1.6]);
 E2(2, 'ombre+arcane', 'demon', 'Démon', 'démoniaque', '#c21f4f', 'oeil', 'faille', { fear: .4, dmg: .25 }, ['nth', 'banish', 1.6]);
-E2(2, 'ombre+acide', 'goudron', 'Goudron', 'à goudron', '#33283a', 'goutte', 'mortier', { slow: 1.5 }, ['multi', 'oil', 1.8]);
+E2(2, 'ombre+acide', 'bitume', 'Bitume', 'à bitume', '#33283a', 'goutte', 'mortier', { slow: 1.5 }, ['multi', 'oil', 1.8]);
 E2(2, 'metal+arcane', 'alchimie', 'Alchimie', 'd’alchimie', '#ffb84a', 'fiole', 'obus', { gold: .25, luck: .3 }, ['crit', 'gold', 1.7]);
 E2(2, 'metal+acide', 'mercure', 'Mercure', 'au mercure', '#cfd6dd', 'goutte', 'arc', { acid: .4, pierce: 4 }, ['multi', 'acid', 1.5]);
 E2(2, 'arcane+acide', 'elixir', 'Élixir', 'd’élixir', '#5fffd0', 'fiole', 'mortier', { acid: .2, rate: .25 }, ['killAcid', 'frenzy', 1.6]);
+
+// --- Les derniers mélanges de deux éléments ---
+E2(2, 'peste+roche', 'fossile', 'Fossile', 'fossile', '#b8a888', 'crane', 'obus', { acid: .25, knock: 40 }, ['kill', 'petrify', 1.2]);
+E2(2, 'arcane+vent', 'sylphe', 'Sylphe', 'de sylphe', '#c8f0ff', 'plume', 'boulet', { rate: .2, luck: .25 }, ['nth', 'tornado', 1.4], ['kill', 'missile', 1]);
+E2(2, 'acide+vent', 'smog', 'Smog', 'à smog', '#a8b86a', 'nuage', 'souffle', { acid: .35, slow: .4 }, ['timer', 'spore', 1.7]);
+E2(2, 'foudre+plante', 'bioelec', 'Anguille-liane', 'à lianes électriques', '#b8ff5a', 'epine', 'arc', { stun: .15, slow: .5 }, ['nth', 'thorn', 1.5], ['crit', 'chain', 1]);
+E2(2, 'foudre+peste', 'reanime', 'Réanimation', 'de réanimation', '#9aff9a', 'crane', 'arc', { acid: .25, stun: .12 }, ['kill', 'chain', 1.5]);
+E2(2, 'acide+foudre', 'pile', 'Pile géante', 'à pile géante', '#e8f03a', 'atome', 'arc', { acid: .25, rate: .2 }, ['timer', 'stun', 1.6]);
+E2(2, 'glace+plante', 'rosegivre', 'Rose de givre', 'à roses de givre', '#c8a8ff', 'fleur', 'rafale', { slow: 1.4, crit: .06 }, ['killSlow', 'thorn', 1.5]);
+E2(2, 'acide+glace', 'cryo', 'Cryogénie', 'cryogénique', '#8ff0d0', 'fiole', 'onde', { slow: 1.5, acid: .3 }, ['multi', 'nova', 1.6]);
+E2(2, 'glace+huile', 'verglas', 'Verglas', 'à verglas', '#8aa8c0', 'flocon', 'mortier', { slow: 2.2 }, ['timer', 'ice', 1.6], ['nth', 'oil', 1.2]);
+E2(2, 'huile+plante', 'resine', 'Résine', 'à résine', '#e0a02a', 'goutte', 'mortier', { slow: 1.4, dmg: .15 }, ['nth', 'thorn', 1.4], ['timer', 'oil', 1.3]);
+E2(2, 'huile+peste', 'cloaque', 'Cloaque', 'à cloaque', '#6a7030', 'bulle', 'mortier', { acid: .3, slow: .8 }, ['timer', 'spore', 1.5], ['multi', 'oil', 1.3]);
+E2(2, 'acide+lumiere', 'laserx', 'Rayon X', 'à rayons X', '#d0ff8a', 'oeil', 'rayon', { acid: .3, pierce: 6 }, ['crit', 'mark', 1.6]);
+E2(2, 'huile+lumiere', 'phare', 'Phare', 'à phare', '#ffd86a', 'soleil', 'rayon', { range: .25, burn: .2 }, ['timer', 'mark', 1.5], ['crit', 'fire', 1]);
+E2(2, 'huile+ombre', 'encre', 'Encre', 'à encre', '#3a3a5a', 'tentacule', 'faille', { slow: 1.2, fear: .2 }, ['multi', 'oil', 1.6]);
+E2(2, 'arcane+huile', 'lampe', 'Lampe du génie', 'du génie', '#5ab0ff', 'fiole', 'boulet', { luck: .45, burn: .15 }, ['nth', 'missile', 1.3], ['kill', 'gold', 1]);
 
 // --- Fusions de fusions ---
 E2(3, 'eau+lave', 'obsidienne', 'Obsidienne', 'd’obsidienne', '#3a2f4a', 'cristal', 'rafale', { crit: .2, pierce: 6, dmg: .5 }, ['crit', 'shards', 2.6]);
@@ -193,6 +210,35 @@ E2(3, 'archimage+ombre', 'necromant', 'Nécromancien', 'de nécromancien', '#5f2
 E2(3, 'acier+foudre', 'mecha', 'Mécha', 'mécha', '#5fa8d8', 'engrenage', 'rafale', { rate: .6, count: 1, pierce: 4 }, ['nth', 'missile', 2.6]);
 E2(3, 'jungle+peste', 'jurassique', 'Jurassique', 'jurassique', '#3a7f1a', 'feuille', 'rafale', { dmg: .7, acid: .5 }, ['hit', 'exec', 2]);
 E2(3, 'feu+volcan', 'coeurterre', 'Cœur de la Terre', 'du cœur de la Terre', '#ffb000', 'atome', 'mortier', { burn: 2, area: .6 }, ['nth', 'lava', 4]);
+
+// Suites pour les mélanges qui n'en avaient pas
+E2(3, 'abysse+ombre', 'fosse', 'Fosse des Mariannes', 'des grands fonds', '#0a2a6a', 'tentacule', 'faille', { slow: 1.6, fear: .3, dmg: .4 }, ['multi', 'vortex', 2.6]);
+E2(3, 'feu+montagne', 'caldeira', 'Caldeira', 'de caldeira', '#e0481a', 'rocher', 'mortier', { knock: 110, burn: .7 }, ['nth', 'lava', 2.8]);
+E2(3, 'ouragan+roche', 'orogene', 'Tempête de roc', 'de roc et de vent', '#c0b090', 'spirale', 'souffle', { knock: 80, dmg: .5 }, ['timer', 'tornado', 2.6], ['nth', 'shards', 2]);
+E2(3, 'foudre+tempete', 'zeus', 'Zeus', 'de Zeus', '#fff07a', 'eclair', 'arc', { stun: .35, crit: .15, pierce: 6 }, ['crit', 'orbital', 2.6], ['hit', 'chain', 1.6]);
+E2(3, 'lumiere+zero', 'diamantpolaire', 'Étoile polaire', 'de l’étoile polaire', '#d8f8ff', 'etoile', 'rayon', { slow: 3, crit: .15, pierce: 8 }, ['crit', 'nova', 2.4]);
+E2(3, 'acide+pandemie', 'patientzero', 'Patient zéro', 'du patient zéro', '#b0d030', 'crane', 'mortier', { acid: 1, area: .25 }, ['killAcid', 'plague', 2.8]);
+E2(3, 'brasier+huile', 'derrick', 'Derrick en feu', 'de derrick', '#ff7a1a', 'flamme', 'jet', { burn: 1, slow: .5 }, ['timer', 'firenado', 2.6], ['nth', 'oil', 2]);
+E2(3, 'foret+plante', 'renaissance', 'Forêt de cendres', 'de cendres', '#d88a3a', 'feuille', 'rafale', { burn: .7, count: 1 }, ['killBurn', 'thorn', 2.4]);
+E2(3, 'arcane+phenix', 'solaris', 'Phénix éternel', 'du phénix éternel', '#ffd05a', 'plume', 'boulet', { burn: .8, count: 1, luck: .4 }, ['killBurn', 'missile', 2.2], ['kill', 'heal', 1.6]);
+E2(3, 'huile+pistons', 'v12', 'Moteur V12', 'à moteur V12', '#d0803a', 'engrenage', 'rafale', { rate: .7, pierce: 3, slow: .5 }, ['nth', 'boom', 2.2]);
+E2(3, 'glace+mareenoire', 'kerosene', 'Banquise noire', 'de banquise noire', '#6a7a90', 'vague', 'mortier', { slow: 3, area: .3 }, ['timer', 'ice', 2.6], ['timer', 'oil', 2]);
+E2(3, 'electrolyse+metal', 'torpille', 'Torpille', 'à torpilles', '#4ac8e0', 'aimant', 'obus', { stun: .25, dmg: .7, splash: .3 }, ['nth', 'boom', 2.6]);
+E2(3, 'arcenciel+arcane', 'licorne', 'Licorne', 'de licorne', '#ffa0e0', 'arcenciel', 'rayon', { crit: .25, luck: .6, count: 1 }, ['crit', 'missile', 2.2]);
+E2(3, 'aimant+metal', 'polarite', 'Trou de ferraille', 'à trou de ferraille', '#e05a5a', 'aimant', 'faille', { dmg: .6, stun: .2 }, ['nth', 'vortex', 2.6], ['multi', 'shards', 2]);
+E2(3, 'feu+gargouille', 'ifrit', 'Ifrit', 'd’Ifrit', '#ff5a3a', 'oeil', 'jet', { burn: 1, stun: .2 }, ['nth', 'petrify', 2.4], ['kill', 'fire', 2]);
+E2(3, 'lumiere+mirage', 'fata', 'Fata Morgana', 'de Fata Morgana', '#ffe0a0', 'oeil', 'rayon', { fear: .4, count: 2, crit: .1 }, ['nth', 'fear', 2.4]);
+E2(3, 'ombre+spectre', 'legion', 'Légion des morts', 'de la légion des morts', '#8a90e0', 'fantome', 'boulet', { pierce: 12, count: 2, fear: .3 }, ['kill', 'fear', 2.4], ['kill', 'exec', 1.6]);
+E2(3, 'lames+metal', 'hachoir', 'Hachoir', 'à hachoir', '#e8f0f8', 'lame', 'rafale', { pierce: 8, rate: .5, dmg: .3 }, ['kill', 'shards', 2.4]);
+E2(3, 'glace+supra', 'quantique', 'Froid quantique', 'quantique', '#5ae8ff', 'atome', 'arc', { slow: 2.4, rate: .5, stun: .2 }, ['killStun', 'nova', 2.8]);
+E2(3, 'aurore+vent', 'valkyrie', 'Valkyrie', 'de Valkyrie', '#a0ffe0', 'plume', 'rayon', { slow: 1.6, range: .2, count: 1 }, ['timer', 'orbital', 2.6], ['crit', 'heal', 1]);
+E2(3, 'harpon+glace', 'narval', 'Narval', 'du narval', '#b8e0ff', 'lame', 'boulet', { slow: 2.2, pierce: 20, dmg: .8 }, ['big', 'nova', 2.6]);
+E2(3, 'carnivore+plante', 'hydre', 'Hydre végétale', 'd’hydre végétale', '#4fbe2a', 'fleur', 'onde', { acid: .6, dmg: .6, area: .2 }, ['hit', 'exec', 1.8], ['nth', 'thorn', 2.2]);
+E2(3, 'malediction+ombre', 'anubis', 'Anubis', 'd’Anubis', '#c8a030', 'oeil', 'faille', { mark: .5, fear: .3, dmg: .4 }, ['kill', 'mark', 2.4], ['nth', 'banish', 2]);
+E2(3, 'fluo+lumiere', 'kaiju', 'Kaiju', 'de kaiju', '#8aff5a', 'atome', 'rayon', { acid: .8, burn: .5, pierce: 10 }, ['multi', 'rad', 2.8]);
+E2(3, 'faucheuse+peste', 'cavaliers', 'Quatre cavaliers', 'des quatre cavaliers', '#5a4a5a', 'lame', 'onde', { crit: .2, acid: .6, dmg: .5 }, ['kill', 'exec', 2.4]);
+E2(3, 'arcane+lampe', 'aladin', 'Mille et une nuits', 'des mille et une nuits', '#8ac0ff', 'fiole', 'boulet', { luck: 1, count: 2 }, ['nth', 'missile', 2.4], ['kill', 'gold', 2]);
+E2(3, 'metal+pile', 'centrale', 'Centrale électrique', 'à centrale électrique', '#f0e85a', 'atome', 'arc', { rate: .5, acid: .4, stun: .2 }, ['timer', 'chain', 2.8]);
 
 const ESS_KEYS = Object.keys(ESS);
 const fuseOf = (a, b) => FUSE[a < b ? a + '+' + b : b + '+' + a];

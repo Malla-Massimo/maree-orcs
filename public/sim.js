@@ -481,22 +481,27 @@ class Sim {
   // canon encore de base : chaque carte propose un style différent, qui va avec elle et qu'aucun autre canon ne porte
   dress(h) {
     const worn = new Set(this.towers.map(t => t.sty)), used = new Set(), ok = s => s && !worn.has(s) && !used.has(s);
-    for (const c of h) { if (!ok(c.sty)) { const l = STYLE_FOR[c.inv || c.el] || STYLE_LIST, m = this.deck.find(d => l.includes(d.sty) && ok(d.sty)) || this.deck.find(d => ok(d.sty)) || this.deck.find(d => !used.has(d.sty)); c.sty = m.sty; c.pal = m.pal; } used.add(c.sty); }
+    for (const c of h) { if (!ok(c.sty)) { const l = STYLE_FOR[c.inv || c.el] || STYLE_LIST, m = this.deck.find(d => l.includes(d.sty) && ok(d.sty)) || this.deck.find(d => ok(d.sty)) || this.deck.find(d => !used.has(d.sty)); c.sty = m.sty; c.pal = m.pal; c.arm = CORPS.includes(c.sty) && this.rng() < .4 ? this.freeArm(c.sty, this.rng()) : undefined; } used.add(c.sty); }
   }
+  // une arme d'un autre style, de préférence une qu'aucune autre tour ne porte
+  freeArm(sty, r) { const on = new Set(this.towers.map(armOf)), l = ARM_LIST.filter(a => a !== sty), f = l.filter(a => !on.has(a)), p = f.length ? f : l; return p[Math.floor(r * p.length)]; }
   choose(t, why, i) {
     if (!this.can(t, why)) return null; const c = this.hand(t, why)[i]; if (!c) return null;
     if (why === 'vague') this.evo--; else if (why === 'victimes') t.medals--; else { const p = this.upCost(t); this.gold -= p; t.inv += p; t.bought++; }
-    if (!t.sty) { const q = Math.max(0, this.deck.findIndex(d => d.sty === c.sty)), [m] = this.deck.splice(q, 1); this.deck.push({ sty: m.sty, pal: (m.pal + 1) % 4 }); }
-    this.seen.add(c.key); this.apply(t, c); t.hands = {}; this.refresh(); this.fx.push({ k: 'level', lvl: t.lvl, x: t.x, y: t.y, mut: !!c.mix, col: ESS[c.mix ? c.mix.to : c.el || this.dom(t) || 'metal'].col }); return c;
+    const was = t.sty; this.seen.add(c.key); this.apply(t, c); if (t.sty !== was) { const q = this.deck.findIndex(d => d.sty === t.sty), m = q < 0 ? { sty: t.sty, pal: 0 } : this.deck.splice(q, 1)[0]; this.deck.push({ sty: m.sty, pal: (m.pal + 1) % 4 }); }   // vu : il repart au fond de la pioche
+    t.hands = {}; this.refresh(); this.fx.push({ k: 'level', lvl: t.lvl, x: t.x, y: t.y, mut: !!c.mix, col: ESS[c.mix ? c.mix.to : c.el || this.dom(t) || 'metal'].col }); return c;
   }
   apply(t, c) {
-    const s0 = STAGE(t.lvl); if (!t.sty && c.sty) { t.sty = c.sty; t.pal = c.pal; } t.lvl++; t.ups.push(c); if (c.mix) { t.ess.splice(t.ess.indexOf(c.mix.with), 1); t.ess.push(c.mix.to); t.made.push(c.mix.to); } else if (c.fam === 'elem') t.ess.push(c.el); if (s0 && STAGE(t.lvl) > s0 && !t.arme) this.morph(t);
+    const s0 = STAGE(t.lvl); if (!t.sty && c.sty) { t.sty = c.sty; t.pal = c.pal; t.arm = c.arm; } t.lvl++; t.ups.push(c); if (c.mix) { t.ess.splice(t.ess.indexOf(c.mix.with), 1); t.ess.push(c.mix.to); t.made.push(c.mix.to); } else if (c.fam === 'elem') t.ess.push(c.el); if (s0 && STAGE(t.lvl) > s0 && !t.arme) this.morph(t);
   }
-  // À chaque grande étape, la tour prend le corps qui va avec son élément le plus fort ; l'ancien corps reste accolé, en plus petit
+  // À chaque grande étape, la tour prend un nouveau corps qui va avec ses éléments, le moins vu ces derniers temps ; l'ancien corps reste accolé, en plus petit.
+  // Si ce corps a une plate-forme (CORPS), il porte l'arme d'avant. Tout dépend de t.dna : l'aperçu d'une carte montre ce qu'on aura.
   morph(t) {
     const go = k => ESS[k].from ? ESS[k].from.flatMap(go) : [k], l = [...new Set([...t.ess].reverse().flatMap(go))]; if (!l.length) return;
-    const own = new Set([t.sty, ...t.skins.map(q => q[0])]), worn = new Set(this.towers.filter(o => o.id !== t.id).map(o => o.sty)), d = [...new Set(l.flatMap(k => STYLE_FOR[k]))].filter(q => !own.has(q)), c = d.filter(q => !worn.has(q)), p = c.length ? c : d; if (!p.length) return;
-    const n = Math.min(p.length, 4); t.skins = [...t.skins, [t.sty, t.pal]].slice(-3); t.sty = p[(t.dna >>> STAGE(t.lvl)) % n]; t.pal = 0;
+    const own = new Set([t.sty, ...t.skins.map(q => q[0])]), worn = new Set(this.towers.filter(o => o.id !== t.id).map(o => o.sty)), d = [...new Set(l.flatMap(k => STYLE_FOR[k]))].filter(q => !own.has(q)), c = d.filter(q => !worn.has(q)), rk = new Map(this.deck.map((q, i) => [q.sty, i])), by = (a, b) => (rk.get(a) ?? 99) - (rk.get(b) ?? 99);
+    const r = seeded(t.dna + STAGE(t.lvl) * 7919); r(); const mine = armOf(t) || (ARMS[t.sty] ? t.sty : ARMS[t.arm] ? t.arm : null), mod = q => CORPS.includes(q); let p = c.length ? c : d;
+    if (r() < .3) { const m = p.filter(mod); p = m.length ? m : CORPS.filter(q => !own.has(q) && !worn.has(q)); if (!p.length) p = c.length ? c : d; } if (!p.length) return;
+    p = [...p].sort(by); const old = t.sty; t.skins = [...t.skins, [old, t.pal]].slice(-3); t.sty = p[Math.floor(r() * Math.min(p.length, 3))]; t.pal = Math.floor(r() * 4); t.arm = mine && mine !== t.sty ? mine : this.freeArm(t.sty, r());
   }
   // le même canon avec la carte en plus, sans toucher à la partie
   preview(t, c) { const q = { ...t, ups: [...t.ups], ess: [...t.ess], made: [...t.made], skins: [...t.skins] }; this.apply(q, c); this.calc(q); return q; }
@@ -523,6 +528,7 @@ class Sim {
     { const s = new Set(), go = k => { const e = ESS[k]; if (NAT_OF[k]) s.add(NAT_OF[k]); if (e.from) e.from.forEach(go); }; t.ess.forEach(go); if (B.burn) { s.add('feu'); H.burn = B.burn; } t.nat = [...s]; }   // ce que ses tirs déclenchent au sol
     t.tcond = []; t.dcond = []; t.procs = {}; const add = p => (t.procs[p.trig] = t.procs[p.trig] || []).push(p);
     for (const a of t.ups) { for (const [k, v] of a.riders) S[k] += v; if (a.cond) (CONDS[a.cond.id].h ? t.tcond : t.dcond).push(a.cond); if (a.pr) add(a.pr); }
+    { const a = fused(t); if (a) S[ARMS[a][1]] += ARMS[a][2]; }   // fusion de deux styles
     for (const k of t.ess) { const e = ESS[k]; for (const p of e.procs) add(p); for (const h in e.hit) { const v = e.hit[h]; if (h === 'knock') H.push += v; else if (h === 'burn' || h === 'acid' || h === 'mark') H[h] += v; else if (h in H) H[h] = Math.max(H[h], v); else S[h] += v; } }
     const sum = t.sum = {}, inv = (k, n, pow) => { const o = sum[k] = sum[k] || { n: 0, pow: 1 }; o.n = Math.min(9, o.n + (o.n ? Math.max(1, Math.round(n / 2)) : n)); o.pow = Math.max(o.pow, pow); };
     for (const a of t.ups) if (a.inv) inv(a.inv, SUMMONS[a.inv].n + (a.rar > 1 ? 1 : 0), Math.pow(RARITIES[a.rar].pow, .6));
@@ -924,7 +930,7 @@ class Sim {
   }
   skyEnd() { if (!this.wx) return; this.wx = null; this.wg = this.wr = 1; this.ws = [1, 1, 1]; this.refresh(); }
 
-  save() { return { v: 9, hard: this.hard, horde: this.horde, walls: this.walls.map(({ x1, y1, x2, y2, lvl, inv, kills }) => ({ x1, y1, x2, y2, lvl, inv, kills })), combos: this.combos, deck: this.deck, evo: this.evo, level: this.L.id, gold: this.gold, hp: this.hp, maxHp: this.maxHp, wave: this.wave, kills: this.kills, leaks: this.leaks, winWave: this.winWave, ordC: this.ordC, ordG: this.ordG, towers: this.towers.map(({ arme, dir, x, y, lvl, ups, ess, made, goal, medals, fresh, hands, wk, bought, inv, mode, userMode, kills, kw, dealt, sty, pal, dna, skins }) => ({ arme, dir, sty, pal, dna, skins, x, y, lvl, ups, ess, made, goal, medals, fresh, hands, wk, bought, inv, mode, userMode, kills, kw, dealt })) }; }
+  save() { return { v: 9, hard: this.hard, horde: this.horde, walls: this.walls.map(({ x1, y1, x2, y2, lvl, inv, kills }) => ({ x1, y1, x2, y2, lvl, inv, kills })), combos: this.combos, deck: this.deck, evo: this.evo, level: this.L.id, gold: this.gold, hp: this.hp, maxHp: this.maxHp, wave: this.wave, kills: this.kills, leaks: this.leaks, winWave: this.winWave, ordC: this.ordC, ordG: this.ordG, towers: this.towers.map(({ arme, dir, x, y, lvl, ups, ess, made, goal, medals, fresh, hands, wk, bought, inv, mode, userMode, kills, kw, dealt, sty, arm, pal, dna, skins }) => ({ arme, dir, sty, arm, pal, dna, skins, x, y, lvl, ups, ess, made, goal, medals, fresh, hands, wk, bought, inv, mode, userMode, kills, kw, dealt })) }; }
   load(s) {
     if (!(s.v > 3)) { s.deck = null; for (const o of s.towers) o.hands = {}; }   // partie d'avant les nouveaux styles
     for (const k of ['evo', 'gold', 'hp', 'maxHp', 'wave', 'kills', 'leaks', 'winWave', 'ordC', 'ordG']) this[k] = s[k]; this.next = null; this.combos = s.combos || {}; if (!(s.v > 4)) { this.gold = Math.min(this.gold, 700); this.next = null; } for (const w of s.walls || []) if (s.v > 7) this.addWall(w, w); else this.gold += w.inv || 0; if (!this.next) this.next = this.genWave(this.wave + 1);
@@ -932,7 +938,7 @@ class Sim {
       const old = this.towers; this.towers = s.towers.slice(0, i).filter(q => q.x !== null); let p = null; for (let d = 0; d < 2400 && !p; d += 20) for (let a = 0, n = 1 + d / 12 | 0; a < n && !p; a++) { const x = o.x + Math.cos(a / n * 6.283) * d, y = o.y + Math.sin(a / n * 6.283) * d; if (this.canPlace(x, y)) p = [x, y]; } this.towers = old; if (p) [o.x, o.y] = p; else { o.x = null; this.gold += o.inv || 0; }
     }
     s.towers = s.towers.filter(o => o.x !== null);
-    for (const o of s.towers) Object.assign(this.place(o.x, o.y, true, o.arme, o.dir), o, o.sty && !STYLE_LIST.includes(o.sty) ? { sty: STYLE_OLD[o.sty] || STYLE_LIST[0] } : 0); if (s.deck) this.deck = s.deck; this.refresh(); for (const o of s.towers) { const t = this.towers.find(q => q.x === o.x && q.y === o.y); t.mode = o.mode; if (o.kw === undefined) t.kw = o.kills; }
+    for (const o of s.towers) Object.assign(this.place(o.x, o.y, true, o.arme, o.dir), o, o.sty && !STYLE_LIST.includes(o.sty) ? { sty: STYLE_OLD[o.sty] || STYLE_LIST[0] } : 0); if (s.deck) this.deck = [...makeDeck(this.rng).filter(d => !s.deck.some(o => o.sty === d.sty)), ...s.deck]; this.refresh(); for (const o of s.towers) { const t = this.towers.find(q => q.x === o.x && q.y === o.y); t.mode = o.mode; if (o.kw === undefined) t.kw = o.kills; }
   }
 }
 
