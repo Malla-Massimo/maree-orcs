@@ -45,7 +45,7 @@ void main(){ vec2 q=l; float ph=f.x,am=f.y;
  vec2 g=min(q,1.-q),R=r.zw-r.xy,uu=r.xy+R*clamp(q,0.,1.),dx=dFdx(l)*R,dy=dFdy(l)*R; vec4 c=tx(uu,dx,dy); c.rgb*=sh; if(f.z>=1.&&f.z<4.) c*=step(-.001,min(g.x,g.y));
  if(uGb>0.){ if(c.a<.42) discard; vec3 n; if(gg.z>.5) n=textureGrad(uN2,uu,dx,dy).rgb*2.-1.; else { vec2 e=R*.09; float x=textureLod(uT,uu+vec2(e.x,0.),3.).a-textureLod(uT,uu-vec2(e.x,0.),3.).a,y=textureLod(uT,uu+vec2(0.,e.y),3.).a-textureLod(uT,uu-vec2(0.,e.y),3.).a; vec3 w=vec3(.3,.6,.1); vec2 i=R*.022; float X=dot(textureLod(uT,uu+vec2(i.x,0.),1.).rgb-textureLod(uT,uu-vec2(i.x,0.),1.).rgb,w),Y=dot(textureLod(uT,uu+vec2(0.,i.y),1.).rgb-textureLod(uT,uu-vec2(0.,i.y),1.).rgb,w); n=vec3(-x*.9-X*.9,-y*.7-Y*.8+.25,.62); }
   n.x*=fl.x; n=normalize(n); o=vec4(n.xy,gg.x-uCam.y,gg.y); return; }
- if(f.w>=5.) c*=smoothstep(1.,.72,q.y);
+ if(f.w>=5.){ c*=smoothstep(1.,.66,q.y); c.rgb*=.86+.4*fl.y*(1.-q.y)+.14*(1.-q.y); }
  c.rgb*=mix(uA,vec3(1.),m.y); vec3 z=m.x<0.?t.rgb*dot(c.rgb,vec3(.34,.52,.14))*2.3:t.rgb*c.a; c.rgb=mix(c.rgb,z,t.a); c*=abs(m.x); if(uLin>0.&&c.a+m.y>.002){ float A=max(1e-3,max(c.a,max(c.r,max(c.g,c.b)))); c.rgb=pow(c.rgb/A,vec3(2.2))*A*(1.+m.y*uLin); } c.a*=1.-m.y; o=c; }`));
     gl.linkProgram(pr); gl.useProgram(pr); this.uView = gl.getUniformLocation(pr, 'uView'); this.uCam = gl.getUniformLocation(pr, 'uCam'); this.uA = gl.getUniformLocation(pr, 'uA'); this.uTime = gl.getUniformLocation(pr, 'uTime'); this.uGb = gl.getUniformLocation(pr, 'uGb'); this.uLin = gl.getUniformLocation(pr, 'uLin'); gl.uniform1i(gl.getUniformLocation(pr, 'uT2'), 9); gl.uniform1i(gl.getUniformLocation(pr, 'uN2'), 10); gl.uniform3f(this.uA, 1, 1, 1);
     this.vao0 = gl.createVertexArray(); gl.bindVertexArray(this.vao0); this.buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, this.buf); gl.bufferData(gl.ARRAY_BUFFER, this.data.byteLength, gl.DYNAMIC_DRAW);
@@ -107,7 +107,7 @@ void main(){ vec2 q=l; float ph=f.x,am=f.y;
   prop(d) {
     const s = SPR.deco.s[d[0]], h = d[3], w = h * s[2] / s[3], u = d[4] ? -w : w, v = d[6], big = h > 30 || d[5] ? 0 : 1; if (d[1] + w * 1.6 < this.x0 || d[1] - w * 1.6 > this.x1) return;
     if (!d[5]) { this.sp('shadow', d[1] + w * .05, d[2] + 1, w * (h > 70 ? this.rt ? .5 : .8 : 1), w * (this.rt ? .22 : .32), 0, '#000000', h > 70 ? .5 : .4); if (!big) this.cast(this.S[d[0]], d[1], d[2], u, h, s[4], .8); }
-    const sway = d.sw === undefined ? d.sw = /^N?(roc|gres|bas|pic|cri|cac|vio|glace|sou|port|trou)/.test(d[0]) ? 0 : h > 70 ? /mort/.test(d[0]) ? .008 : .026 : .06 : d.sw; if (h > 13 && !d[5]) { this.gy = d[2]; this.gt = Math.min(46, w * (h > 70 ? .3 : .38)); } this.q(this.S[d[0]], d[1] + (.5 - s[4]) * u, d[2] + (.5 - s[5]) * h, u, h, 0, v ? v[0] : 0, v ? v[1] : 0, v ? v[2] : 0, v ? v[3] : 0, 1, 0, 0, 0, sway, (v ? 8 : 0) + (sway ? h < 24 ? 5 : 4 : 0)); this.gy = NaN;
+    const sway = d.sw === undefined ? d.sw = /^N?(roc|gres|bas|pic|cri|cac|vio|glace|sou|port|trou)/.test(d[0]) ? 0 : h > 70 ? /mort/.test(d[0]) ? .008 : .026 : d[0][1] === 'h' ? .15 : .06 : d.sw; if (h > 13 && !d[5]) { this.gy = d[2]; this.gt = Math.min(46, w * (h > 70 ? .3 : .38)); } this.q(this.S[d[0]], d[1] + (.5 - s[4]) * u, d[2] + (.5 - s[5]) * h, u, h, 0, v ? v[0] : 0, v ? v[1] : 0, v ? v[2] : 0, v ? v[3] : 0, 1, 0, 0, 0, sway, (v ? 8 : 0) + (sway ? h < 24 ? 5 : 4 : 0)); this.gy = NaN;
   }
   // ombre portée : la silhouette couchée du côté opposé au soleil
   cast(s, x, y, w, h, ax = .5, al = 1, ph = 0, am = 0, md = 0) { const S = this.sun; if (this.rt || !S || S.sh < .03) return; const H = h * S.sy; this.q(s, x + (.5 - ax) * w + S.sx * h / 2, y + H / 2 - 2, w, -H, 0, 0, 0, 0, 1, al * S.sh, 0, S.sx / S.sy, ph, am, md); }
@@ -447,7 +447,7 @@ void main(){ vec2 q=l; float ph=f.x,am=f.y;
     const m = 200; if (Math.max(w.x1, w.x2) + m < this.x0 || Math.min(w.x1, w.x2) - m > this.x1 || Math.max(w.y1, w.y2) + m < this.y0 || Math.min(w.y1, w.y2) - m > this.y1) return; const sel = ui.wall === w, pulse = .55 + Math.sin(this.clock * 4) * .15;
     if (w.bk === undefined) {   // roseaux et pierres sur les berges
       const r = seeded(Math.round(w.x1 * 31 + w.y2 * 7)), L = this.ground.look, veg = [..._hx(L.veg[0]), L.veg[1] * .8], nx = -(w.y2 - w.y1) / w.L, ny = (w.x2 - w.x1) / w.L; w.bk = [];
-      for (let d = 6; d < w.L - 4; d += 6.5) for (const e of [-1, 1]) { const v = r(), o = e * (24 + r() * 11), x = w.x1 + (w.x2 - w.x1) * d / w.L + nx * o, y = w.y1 + (w.y2 - w.y1) * d / w.L + ny * o; if (v < .24) w.bk.push(['N' + L.rock + '_' + (1 + r() * 3 | 0), x, y, 7 + r() * 10, r() < .5, 0, null, d]); else if (v < .62 && !L.lave) w.bk.push(['touffe_' + (r() * 4 | 0), x, y, 11 + r() * 9, r() < .5, 1, veg, d]); }
+      for (let d = 6; d < w.L - 4; d += 6.5) for (const e of [-1, 1]) { const v = r(), o = e * (24 + r() * 11), x = w.x1 + (w.x2 - w.x1) * d / w.L + nx * o, y = w.y1 + (w.y2 - w.y1) * d / w.L + ny * o; if (v < .24) w.bk.push(['N' + L.rock + '_' + (1 + r() * 3 | 0), x, y, 7 + r() * 10, r() < .5, 0, null, d]); else if (v < .62 && !L.lave) w.bk.push(['Nherbe_' + (r() * 6 | 0), x, y, 11 + r() * 7, r() < .5, 1, veg, d]); }
       w.bk.sort((a, b) => a[2] - b[2]);
     }
     const R = this.ground.riv.find(q => q.w === w), dig = R ? R.i[1] : 1; for (const d of w.bk) if (d[7] / w.L < dig) this.prop(d);

@@ -3,8 +3,8 @@
 // Couleurs par thème. g, d : [couleur, force] appliqués à l'herbe et à la terre ; bd : bord d'herbe ; cl : roche ; v : variante des portes et des grottes ; amb : lumière du lieu, posée sur tout ; soil : terre remuée ; veg : teinte des herbes ; eau : clair et profond des rivières ; wood : la forêt autour ; fl : fleurs ; wet : flaques ; bu : éclat des buissons ; sparse : herbe rare
 const LOOK = {
   prairie:   { amb: [1.03, 1.01, .94], soil: '#6a4c2e', g: ['#7fae3c', .15, .96], d: ['#93765a', .5, .84], cl: ['#b8a98c', .2, 1.05], v: 'vert',   tree: ['arbre_0', 'arbre_1'], rock: 'roche', bush: ['Nbuis_0', 'Nbuis_1', 'Nbuis_2', 'Nbuis_3'], veg: ['#7f9a3e', .12], eau: ['#3f7f96', '#14323f'], wood: ['Nchene_0', 'Nchene_1', 'Nchene_2', 'Nchene_3', 'Npin_0', 'Npin_1'], fl: 1, wet: .9 },
-  automne:   { amb: [1.06, .98, .88], soil: '#63432a', g: ['#b99a3a', .68, .9], d: ['#94694a', .5, .84], cl: ['#a8876a', .4, 1], v: 'roux',   tree: ['roux_0', 'roux_1'], rock: 'rousse', bush: ['Nbuir_0', 'Nbuir_1', 'Nbuis_1'], veg: ['#a8802e', .7], eau: ['#4a7f8a', '#1a3238'], wood: ['Nroux_0', 'Nroux_1', 'Nroux_2', 'Npin_2'], fl: .7, wet: .8 },
-  desert:    { amb: [1.08, 1, .86], soil: '#a87a48', g: ['#cc9648', .9, 1.02], d: ['#cdb184', .78, .84], cl: ['#c98a52', .8, 1.08], v: 'sable',  tree: ['cactus_0', 'cactus_1'], rock: 'gres', bush: ['Ngres_2', 'Ncactus_1'], veg: ['#b88a3c', .85], bu: 1.6, eau: ['#3fa5a0', '#125058'], wood: ['Ncactus_0', 'Ncactus_1', 'Ncactus_2', 'Ngres_0', 'Ngres_1'], fl: .12, wet: 0, sparse: .3 },
+  automne:   { amb: [1.03, .99, .92], soil: '#63432a', g: ['#a8923a', .66, .9], d: ['#94694a', .5, .84], cl: ['#a8876a', .4, 1], v: 'roux',   tree: ['roux_0', 'roux_1'], rock: 'rousse', bush: ['Nbuir_0', 'Nbuir_1', 'Nbuis_1'], veg: ['#a8802e', .7], eau: ['#4a7f8a', '#1a3238'], wood: ['Nroux_0', 'Nroux_1', 'Nroux_2', 'Npin_2'], fl: .7, wet: .8 },
+  desert:    { amb: [1.03, 1, .93], soil: '#a87a48', g: ['#9c9a48', .6, .86], d: ['#cdb184', .78, .84], cl: ['#c98a52', .8, 1.08], v: 'sable',  tree: ['cactus_0', 'cactus_1'], rock: 'gres', bush: ['Ngres_2', 'Ncactus_1'], veg: ['#b88a3c', .85], bu: 1.6, eau: ['#3fa5a0', '#125058'], wood: ['Ncactus_0', 'Ncactus_1', 'Ncactus_2', 'Ngres_0', 'Ngres_1'], fl: .12, wet: 0, sparse: .3 },
   marais:    { amb: [.9, .95, .84], soil: '#463a26', g: ['#5f7a44', .55, .82], d: ['#7a6a4a', .55, .78], cl: ['#6a6a54', .5, .85], v: 'marais', tree: ['saule_0', 'saule_1'], rock: 'roche', bush: ['Nbuis_1', 'Nbuis_3'], veg: ['#58703a', .55], eau: ['#5c7a48', '#1c2c1c'], wood: ['Nsaule_0', 'Nsaule_1', 'Npin_3', 'Nchene_2'], fl: .35, wet: 1.5 },
   neige:     { amb: [.94, 1, 1.1], soil: '#76828e', g: ['#dce8f2', .95, 1.02], d: ['#8e9cac', .82, .8], cl: ['#a4b4c4', .75, 1.12], v: 'neige',  tree: ['neige_0', 'neige_1'], rock: 'glace', bush: ['Nglace_2', 'Nneige_1'], veg: ['#b4c6d6', .85], bu: 2.3, eau: ['#8fd0e8', '#2a6488'], wood: ['Nneige_0', 'Nneige_1', 'Nneige_2'], fl: 0, wet: .5, sparse: .35 },
   citadelle: { amb: [1.02, 1, .96], soil: '#6a5c48', g: ['#7aa648', .25, 1.02], d: ['#978872', .6, .84], cl: ['#b0aa9c', .5, 1.05], v: 'vert',   tree: ['arbre_0', 'arbre_1', 'sapin_0'], rock: 'roche', bush: ['Nbuis_0', 'Nbuis_1', 'Nbuis_2', 'Nbuis_3'], veg: ['#7f9a3e', .15], eau: ['#3f7f96', '#14323f'], wood: ['Nchene_0', 'Nchene_1', 'Nchene_3', 'Npin_0', 'Npin_1', 'Npin_2'], fl: 1, wet: .7 },
@@ -51,7 +51,7 @@ void main(){
   float gt=smoothstep(26.,44.,s)*smoothstep(.6,.72,n.b*.6+n2.g*.4)*(1.-uHot); d=mix(d,g*.95,gt*.4);   // touffes au milieu des grands passages
   // flaques au fond des ornières
   float pk=rl.b, pud=uWet*smoothstep(.665,.7,pk+uWet*.02)*smoothstep(9.,16.,s)*(1.-gt); d*=1.-.24*smoothstep(.52,.66,pk)*min(uWet,1.)*smoothstep(6.,14.,s);
-  g=mix(g,g*vec3(1.13,1.14,1.05),m.r); g*=1.-.3*m.b;
+  g=mix(g,g*vec3(1.13,1.14,1.05),m.r); { float gu=.5+.5*sin(uTime*.8-w.x*.0052-w.y*.0021+1.6*sin(w.y*.0043+uTime*.13)); g*=.95+.17*gu*gu*(.6+.8*n.g); } g*=1.-.3*m.b;
   vec3 c=mix(g,d,edge); c*=1.-.5*m.g*(1.-m.r); c*=mix(1.,lit,mix(.85,.95,edge)*(1.-.7*smoothstep(-8.,0.,tp)*smoothstep(16.,8.,tp)));
   // terrasses : pied de falaise sombre, herbe plus claire en haut. Le rebord est la même roche que la falaise (cliffs)
   c*=1.-.42*pied*exp(min(tp,0.)/8.); c*=1.+.07*up; c*=1.-.16*up*smoothstep(12.,3.,tp);
@@ -123,7 +123,7 @@ void main(){ vec4 c=texture(uT,vec2(v.x,v.y/115.+.4)); vec3 q=c.rgb; float l=dot
   }
   // Décor : [sprite, x, y, hauteur, retourné, sans ombre, teinte]. deco : ce qui dépasse, trié avec les tours ; low : tapis d'herbes, de fleurs et de cailloux, dessiné sous la horde.
   plant(map) {
-    const L = this.look, D = this.deco = [], F = this.low = [], r = seeded(map.w * 7 + map.h), any = l => l[Math.floor(r() * l.length)], has = n => SPR.deco.s[n], C = map.c, veg = [..._hx(L.veg[0]), L.veg[1]], bv = veg.map((v, i) => i < 3 ? v * (L.bu || 1) : v), bush = L.bush;
+    const L = this.look, D = this.deco = [], F = this.low = [], r = seeded(map.w * 7 + map.h), any = l => l[Math.floor(r() * l.length)], has = n => SPR.deco.s[n], C = map.c, veg = [..._hx(L.veg[0]), L.veg[1]], hv = [..._hx(L.g[0]).map(v => v * L.g[2]), L.g[1]], bv = veg.map((v, i) => i < 3 ? v * (L.bu || 1) : v), bush = L.bush;
     const ij = (x, y) => Math.max(0, Math.min(map.gh - 1, Math.round(y / C))) * map.gw + Math.max(0, Math.min(map.gw - 1, Math.round(x / C))), at = (x, y) => map.sdf[ij(x, y)], bord = (x, y) => map.rim[ij(x, y)] > -30 && map.rim[ij(x, y)] < 13, doors = [...map.caves, ...map.gates], off = (x, y, d) => doors.every(q => (q.x - x) ** 2 + (q.y - y) ** 2 > d * d);
     const tall = (x, y, k) => { const n = any(L.wood), t = n.split('_')[0]; D.push([n, x, y, (TALL[t] || 60) * k, r() < .5, 0, L.woodTint && t === 'Npin' ? veg : null]); }, rock = (x, y, h, F = D) => F.push(['N' + L.rock + '_' + (h > 24 ? r() * 3 | 0 : 1 + r() * 3 | 0), x, y, h, r() < .5, 0, null]), shrub = (x, y, h, F = D) => F.push([any(bush), x, y, h, r() < .5, 0, L.woodTint ? bv : null]);
     for (const d of map.deco) d.k === 'tree' ? tall(d.x, d.y, d.s * .92) : rock(d.x, d.y, 34 * d.s);
@@ -131,41 +131,42 @@ void main(){ vec4 c=texture(uT,vec2(v.x,v.y/115.+.4)); vec3 q=c.rgb; float l=dot
     const M = this.margin = Math.max(760, map.w * .26); for (let y = -M; y < map.h + M; y += 58) for (let x = -M; x < map.w + M; x += 74) { const X = x + r() * 58, Y = y + r() * 46, out = Math.max(-X, -Y, X - map.w, Y - map.h); if (out < 6 || !off(X, Y, 150)) continue; const v = r(); if (v < .7) tall(X, Y, .8 + r() * .55); else if (v < .86) shrub(X, Y, 26 + r() * 18); else if (v < .92) rock(X, Y, 20 + r() * 26); }
     // lisières, plateaux et pieds de falaise : buissons, rochers, souches
     for (const f of map.flat) { const s = at(f.x, f.y); if (s > -14 || bord(f.x, f.y)) continue; const v = r(); if (v < .13) shrub(f.x, f.y, 17 + r() * 15); else if (v < .19) rock(f.x, f.y, 10 + r() * 13); else if (v < .21 && L.veg[1] < .75) D.push([any(['souche_a', 'souche_b']), f.x, f.y, 24, r() < .5]); }
-    this.pierres(map, seeded(map.w * 3 + map.h), veg);
+    this.pierres(map, seeded(map.w * 3 + map.h), hv);
     // le tapis : dense par plaques, plus clair ailleurs
-    const k = Math.min(1.45, Math.max(1, Math.sqrt(map.w * map.h / 4.4e6))), sx = 21 * k, sy = 16 * k, wv = (x, y) => Math.sin(x * .011 + Math.sin(y * .009) * 2) + Math.sin(y * .017 + x * .006), P = 120;
+    const k = Math.min(1.45, Math.max(1, Math.sqrt(map.w * map.h / 4.4e6))), sx = 11 * k, sy = 8.5 * k, wv = (x, y) => Math.sin(x * .011 + Math.sin(y * .009) * 2) + Math.sin(y * .017 + x * .006), P = 120;
     for (let y = -P; y < map.h + P; y += sy) for (let x = -P; x < map.w + P; x += sx) {
       const X = x + r() * sx * 1.5, Y = y + r() * sy * 1.5, s = at(X, Y), v = r(), g = wv(X, Y), q = r();
       if (s < 3 && bord(X, Y)) continue;
       if (s < -5) {
-        const dense = (.5 + g * .17) * (L.sparse || 1), fl = L.fl * (wv(Y * 1.7 + 300, X * 1.7) > .5 ? .2 : .035);
-        if (v < fl) { const c = wv(X * .6 + 900, Y * .6), n = c > .5 ? 'jau_' + any('ab') : c < -.7 ? 'rou_' + any('abc') : 'mar_' + any('abc'); F.push([n, X, Y, 9 + q * 5, r() < .5, 1, null]); }
-        else if (v < fl + .025 * L.fl) F.push(['paq_' + any('ab'), X, Y, 12 + q * 5, r() < .5, 1, null]);
-        else if (v < dense) F.push([q < .1 ? 'paille_' + any('01') : 'touffe_' + any('0123'), X, Y, 9 + r() * 8 + (s < -30 ? 2 : 0), r() < .5, 1, veg]); else if (v > .986) rock(X, Y, 5 + q * 6, F);
-      } else if (s > 3 && s < 60) { if (v < (s < 14 ? .045 : .012)) rock(X, Y, 3 + q * 5, F); else if (s > 32 && v > .985 && L.veg[1] < .8) F.push(['touffe_' + any('0123'), X, Y, 8 + q * 5, r() < .5, 1, veg]); }
+        const dense = (.86 + g * .1) * (L.sparse ? .45 + L.sparse * .55 : 1), fl = .5 * L.fl * (wv(Y * 1.7 + 300, X * 1.7) > .5 ? .2 : .035);
+        if (v < fl) { const c = wv(X * .6 + 900, Y * .6), n = c > .5 ? 'jau_' + any('ab') : c < -.7 ? 'rou_' + any('abc') : 'mar_' + any('abc'); F.push([n, X, Y, 5.5 + q * 3, r() < .5, 1, null]); }
+        else if (v < fl + .025 * L.fl) F.push(['paq_' + any('ab'), X, Y, 6 + q * 3, r() < .5, 1, null]);
+        else if (v < dense) F.push(['Nherbe_' + any('012345'), X, Y, (11 + r() * 5 + g * 1.4) * (k > 1.2 ? 1.12 : 1), r() < .5, 1, hv]);
+      } else if (s > 3 && s < 60) { if (v < (s < 14 ? .045 : .012)) rock(X, Y, 3 + q * 5, F); else if (s > 32 && v > .985 && L.veg[1] < .8) F.push(['Nherbe_' + any('012345'), X, Y, 8 + q * 4, r() < .5, 1, hv]); }
     }
     for (let i = D.length - 1; i >= 0; i--) if (!has(D[i][0])) D.splice(i, 1); F.sort((a, b) => a[2] - b[2]); this.lowKey = null;
   }
   // Les bords des terrasses : de vrais rochers posés côte à côte. Pans de falaise devant, blocs sur les côtés, pierres et herbes hautes derrière.
-  pierres(map, r, veg) {
+  pierres(map, r, hv) {
     const L = this.look, N = 'N' + L.rock + '_', S = SPR.nat.s, R = this.roc = [], G = [], C = map.c, at = (x, y) => map.sdf[Math.max(0, Math.min(map.gh - 1, Math.round(y / C))) * map.gw + Math.max(0, Math.min(map.gw - 1, Math.round(x / C)))];
-    const put = (n, x, y, h, t) => R.push([N + n, x, y, h, r() < .5, t]), herbe = (x, y, h) => { if (r() < (L.sparse || 1)) G.push(['touffe_' + (r() * 4 | 0), x, y, h, r() < .5, 1, veg]); };
+    const put = (n, x, y, h, t) => R.push([N + n, x, y, h, r() < .5, t]), herbe = (x, y, h) => { G.push(['Nherbe_' + (r() * 6 | 0), x, y, h, r() < .5, 1, hv]); };
     const PAN = [1.15, .75, .42, .36];   // demi-largeur des pans F0 à F3, en unités du modèle
     for (const o of map.terr) {
-      const B = o.bas, A = o.haut, n = B.length, e = i => B[i % n][1] - A[i % n][1]; let s0 = 0; for (let i = 0; i < n; i++) if (e(i) < e(s0)) s0 = i;   // on part de l'arrière
+      const B = o.bas, A = o.haut, n = B.length, cx = map.plein ? -1e9 : B.reduce((q, b) => q + b[0], 0) / n, e = i => B[i % n][1] - A[i % n][1]; let s0 = 0; for (let i = 0; i < n; i++) if (e(i) < e(s0)) s0 = i;   // on part de l'arrière
       for (let i = s0, end = s0 + n; i < end;) {
         const p = B[i % n], h = e(i);
         if (h > o.H * .4) {   // face visible : le plus grand pan qui suit le bord
           let best = 3, stop = i + 1, mx = p[0], my = p[1];
           for (let k = 0; k < 4; k++) { const w = 2 * PAN[k] * h / .7 * (k === 3 ? .72 : .84); let j = i, len = 0, lo = p[1], hi = p[1]; while (len < w && j < end && e(j + 1) > o.H * .4) { const a = B[j % n], b = B[(j + 1) % n]; len += Math.abs(b[0] - a[0]) + Math.abs(b[1] - a[1]) * .5; lo = Math.min(lo, b[1]); hi = Math.max(hi, b[1]); j++; } if (len >= w * .8 && hi - lo < 5 + h * .12 || k === 3) { best = k; stop = Math.max(i + 1, j); const m = B[(i + stop >> 1) % n]; mx = m[0]; my = (m[1] + hi) / 2; break; } }
           const H = e(i + stop >> 1) || h, v = best === 3 ? r() : 0, m = v > .72 ? '1' : v > .5 ? 'F2' : 'F' + best, u = Math.max(H, 11) / .7 * (best === 3 ? .9 + r() * .28 : .97 + r() * .1); put(m, mx + (best === 3 ? (r() - .5) * 5 : 0), my - u * .15, u * S[N + m][6] * (m === '1' ? .86 : 1), u * .5); i = stop;
-        } else if (h > o.H * .05 || r() < .3) { const k = h > o.H * .05 ? 12 + h * .5 + r() * 6 : 8 + r() * 7; put(1 + (r() * 3 | 0), p[0], p[1] + 1, k, k * .4); i += h > o.H * .05 ? 1 : 1 + (r() * 2 | 0); }
-        else { for (let q = 0; q < 2; q++) herbe(p[0] + (r() - .5) * 12, p[1] + 2 + r() * 4, 9 + r() * 6); i++; }
+        } else if (h > o.H * .04) {   // le mur descend et rentre dans l'herbe : des blocs serrés, de plus en plus bas
+          const u = Math.max(h, o.H * .34) / .7 * (.95 + r() * .2), m = r() < .6 ? 'F3' : 'F2', a = A[i % n]; put(m, p[0], p[1] + 1, u * S[N + m][6], u * .5); herbe(a[0] + (a[0] < cx ? 11 : -11) + (r() - .5) * 6, a[1] + 3, 9 + r() * 4); i++;
+        } else { for (let q = 0; q < 4; q++) { const b = B[(i + 1) % n], t = (q + r()) / 4; G.push(['Nherbe_' + (r() * 6 | 0), p[0] + (b[0] - p[0]) * t, p[1] + (b[1] - p[1]) * t + 4 + q % 2 * 4, 11 + r() * 5, r() < .5, 1, hv]); } i++; }   // derrière : pas de pierre, un bord d'herbe épais
       }
-      for (let i = 0; i < n; i++) { const q = A[i], h = B[i][1] - q[1]; if (h > o.H * .3) for (let k = 0; k < 2; k++) if (r() < .75) herbe(q[0] + (r() - .5) * 12, q[1] - h * (.12 + r() * .45), 8 + r() * 6); if (h > o.H * .6 && r() < .16) put(3, B[i][0], B[i][1] + 3 + r() * 5, 6 + r() * 7, 3); }
+      for (let i = 0; i < n; i++) { const q = A[i], h = B[i][1] - q[1]; if (h > o.H * .3) for (let k = 0; k < 3; k++) herbe(q[0] + (r() - .5) * 12, q[1] - h * (.05 + r() * .45), 9 + r() * 5); }
     }
     // les bois ont une lisière de pierres basses, dans la même roche
-    for (const o of map.isl) if (o.kind === 'forest') for (let i = 0, P = o.poly, n = P.length; i < n; i++) { const a = P[i], b = P[(i + 1) % n], m = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 15)); for (let k = 0; k < m; k++) { let x = a[0] + (b[0] - a[0]) * k / m, y = a[1] + (b[1] - a[1]) * k / m, q = 0; while (at(x, y) > -5 && q++ < 14) { x += (o.x - x) * .06; y += (o.y - y) * .06; } if (at(x, y) > -5) continue; const v = r(); if (v < .5) { const h = 9 + r() * r() * 20; put(1 + (r() * 3 | 0), x, y, h, h * .4); } else if (v < .8) herbe(x, y + 2, 10 + r() * 7); } }
+    for (const o of map.isl) if (o.kind === 'forest') for (let i = 0, P = o.poly, n = P.length; i < n; i++) { const a = P[i], b = P[(i + 1) % n], m = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 15)); for (let k = 0; k < m; k++) { let x = a[0] + (b[0] - a[0]) * k / m, y = a[1] + (b[1] - a[1]) * k / m, q = 0; while (at(x, y) > -5 && q++ < 14) { x += (o.x - x) * .06; y += (o.y - y) * .06; } if (at(x, y) > -5) continue; const v = r(); if (v < .3) { const h = 13 + r() * r() * 20; put(r() * 4 | 0, x, y, h, h * .4); for (const e of [-.5, 0, .5]) herbe(x + h * e, y + 3, h * .45 + 4); } else herbe(x, y + 2, 10 + r() * 5); } }
     R.sort((a, b) => a[2] - b[2]); G.sort((a, b) => a[2] - b[2]); this.brins = G;
   }
   // rivières creusées : le lit s'ouvre d'un bout à l'autre, puis l'eau monte
