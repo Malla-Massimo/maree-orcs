@@ -47,14 +47,57 @@ function fillPoly(M, W, H, sc, poly, v) {
   }
 }
 // distance euclidienne exacte à la première case où M vaut 0
-function edt(M, W, H) {
+function edt(M, W, H, ky = 1) {   // ky : poids des distances verticales
   const f = new Float32Array(W * H), n = Math.max(W, H), d = new Float32Array(n), v = new Int32Array(n), z = new Float32Array(n + 1), g = new Float32Array(n);
   for (let i = 0; i < f.length; i++) f[i] = M[i] ? 1e9 : 0;
   const line = (o, st, len) => { for (let i = 0; i < len; i++) g[i] = f[o + i * st]; let k = 0; v[0] = 0; z[0] = -1e20; z[1] = 1e20;
     for (let q = 1; q < len; q++) { let s; for (;;) { s = ((g[q] + q * q) - (g[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]); if (s <= z[k] && k > 0) k--; else break; } if (s > z[k]) { k++; } v[k] = q; z[k] = s; z[k + 1] = 1e20; }
     k = 0; for (let q = 0; q < len; q++) { while (z[k + 1] < q) k++; d[q] = (q - v[k]) * (q - v[k]) + g[v[k]]; } for (let i = 0; i < len; i++) f[o + i * st] = d[i]; };
-  for (let x = 0; x < W; x++) line(x, W, H); for (let y = 0; y < H; y++) line(y * W, 1, W);
+  for (let x = 0; x < W; x++) line(x, W, H); if (ky !== 1) for (let i = 0; i < f.length; i++) f[i] *= ky * ky; for (let y = 0; y < H; y++) line(y * W, 1, W);
   for (let i = 0; i < f.length; i++) f[i] = Math.sqrt(f[i]); return f;
+}
+
+// ---------- Terrasses : les zones de pose, surélevées ----------
+// Le bord avant de chaque terrasse recule vers le haut de l'écran, la falaise tient entre les deux : le passage des monstres ne change pas.
+const HAUT = 24, HAUT2 = 38;   // hauteur d'une terrasse, et d'un plateau (portée bonus)
+const PLAT = .46, ROOM = 140;   // une tour vue de biais : profondeur du socle / largeur ; demi-largeur de la plus grosse tour possible
+// contours fermés du champ F au niveau v, la roche (F < v) toujours du même côté
+function contours(F, gw, gh, c, v) {
+  const at = (x, y) => x < 0 || y < 0 || x >= gw || y >= gh ? -60 : F[y * gw + x], next = new Map(), P = new Map(), W = gw + 3, id = (x, y, h) => ((y + 1) * W + x + 1) * 2 + h;
+  const cut = (x, y, h) => { const k = id(x, y, h); if (!P.has(k)) { const a = at(x, y), b = h ? at(x + 1, y) : at(x, y + 1), t = (v - a) / (b - a); P.set(k, h ? [(x + t) * c, y * c] : [x * c, (y + t) * c]); } return k; };
+  for (let y = -1; y < gh; y++) for (let x = -1; x < gw; x++) {
+    const a = at(x, y) < v, b = at(x + 1, y) < v, d = at(x + 1, y + 1) < v, e = at(x, y + 1) < v; if (a === b && b === d && d === e) continue;
+    const N = () => cut(x, y, 1), S = () => cut(x, y + 1, 1), O = () => cut(x, y, 0), E = () => cut(x + 1, y, 0), go = (p, q) => next.set(p, q);
+    // on tourne en gardant la roche à droite
+    if (a && d && !b && !e) { go(N(), O()); go(S(), E()); go(N(), E()); next.delete(N()); go(E(), N()); go(O(), S()); next.delete(S()); continue; }
+    if (b && e && !a && !d) { go(N(), O()); go(S(), E()); continue; }
+    const from = a && !b ? N : b && !d ? E : d && !e ? S : O, to = !a && b ? N : !b && d ? E : !d && e ? S : O; go(from(), to());
+  }
+  const out = []; while (next.size) { const s0 = next.keys().next().value, l = []; let k = s0; while (next.has(k)) { const n = next.get(k); next.delete(k); l.push(P.get(k)); k = n; } if (k === s0 && l.length > 7) out.push(l); }
+  return out;
+}
+// même contour, adouci puis découpé en pas réguliers
+function lisse(l, n = 2, d = 11) {
+  for (let k = 0; k < n; k++) l = l.map((p, i) => { const a = l[(i + l.length - 1) % l.length], b = l[(i + 1) % l.length]; return [(a[0] + 2 * p[0] + b[0]) / 4, (a[1] + 2 * p[1] + b[1]) / 4]; });
+  let T = 0; const L = l.map((p, i) => { const b = l[(i + 1) % l.length], q = Math.hypot(b[0] - p[0], b[1] - p[1]); T += q; return q; }), m = Math.max(8, Math.round(T / d)), o = []; let i = 0, u = 0;
+  for (let k = 0; k < m; k++) { const t = k / m * T; while (u + L[i] < t && i < l.length - 1) u += L[i++]; const f = L[i] ? (t - u) / L[i] : 0, a = l[i], b = l[(i + 1) % l.length]; o.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]); } return o;
+}
+// bas : contour au sol ; haut : contour du dessus ; H : hauteur
+function terrasse(l, H) {
+  const bas = lisse(l), n = bas.length; let f = bas.map((p, i) => { const a = bas[(i + n - 1) % n], b = bas[(i + 1) % n], q = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return Math.max(0, Math.min(1, (a[0] - b[0]) / q * 1.7)); });
+  for (let k = 0; k < 2; k++) f = f.map((v, i) => (f[(i + n - 1) % n] + 2 * v + f[(i + 1) % n]) / 4);
+  return { bas, haut: bas.map((p, i) => [p[0], p[1] - H * f[i]]), H };
+}
+// Dessus des terrasses et place pour une tour. plein : tout ce qui est hors des contours est de la roche (cartes à goulots). ok(i) : case où l'on peut poser.
+// rim : distance signée au bord du dessus (positive dessus). build : demi-largeur que peut atteindre une tour posée là sans dépasser, 0 si interdit.
+function poser(m, S, W, H, min, ok) {
+  const { gw, gh, c, terr, plein } = m, on = new Uint8Array(W * H).fill(plein ? 1 : 0), R = 34, rim = new Float32Array(gw * gh).fill(1e9), build = new Float32Array(gw * gh);
+  for (const t of terr) { const k = new Uint8Array(W * H); fillPoly(k, W, H, S, t.haut, 1); for (let i = 0; i < k.length; i++) on[i] ^= k[i]; }
+  for (const t of terr) t.haut.forEach((a, i) => { const b = t.haut[(i + 1) % t.haut.length], ex = b[0] - a[0], ey = b[1] - a[1], l = ex * ex + ey * ey || 1; for (let y = Math.max(0, Math.floor((Math.min(a[1], b[1]) - R) / c)); y <= Math.min(gh - 1, (Math.max(a[1], b[1]) + R) / c); y++) for (let x = Math.max(0, Math.floor((Math.min(a[0], b[0]) - R) / c)); x <= Math.min(gw - 1, (Math.max(a[0], b[0]) + R) / c); x++) { const px = x * c - a[0], py = y * c - a[1], u = Math.max(0, Math.min(1, (px * ex + py * ey) / l)), d = Math.hypot(px - ex * u, py - ey * u), k = y * gw + x; if (d < rim[k]) rim[k] = d; } });
+  const far = edt(on, W, H, 1 / PLAT);
+  for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) { const k = y * gw + x, i = Math.min(H - 1, y * 2) * W + Math.min(W - 1, x * 2), X = x * c, Y = y * c; rim[k] = Math.min(R, rim[k]) * (on[i] ? 1 : -1); if (!on[i] || !ok(i, X, Y)) continue;
+    const a = Math.min(ROOM, far[i] * S - 6, X - 6, m.w - 6 - X, (Y - 8) / 2.25, (m.h - 8 - Y) / PLAT); if (a >= min) build[k] = a; }
+  m.rim = rim; m.build = build; return on;
 }
 
 function buildLevel(L) {
@@ -91,9 +134,9 @@ function buildLevel(L) {
   const clear = c => { for (let i = isl.length - 1; i >= 0; i--) if (isl[i].kind !== 'castle' && isl[i].poly.some(p => { const u = Math.max(0, Math.min(200, (p[0] - c.x) * (c.dx || 0) + (p[1] - c.y) * (c.dy || 0))); return Math.hypot(p[0] - c.x - (c.dx || 0) * u, p[1] - c.y - (c.dy || 0) * u) < 66; })) isl.splice(i, 1); };
   caves.forEach(clear); if (!ring) gates.forEach(g => clear({ x: g.x, y: g.y, dx: -1, dy: 0 }));
   // rôles des îlots : quelques forêts (non constructibles), des plateaux (portée bonus)
-  for (const o of isl) if (o.kind === 'isl') { const v = r(); if (v < .13 && o.R > 40) o.kind = 'forest'; else if (v < .42 && o.R > 52) { const a = o.poly.reduce((s, p) => [s[0] + p[0], s[1] + p[1]], [0, 0]).map(q => q / o.poly.length); o.high = o.poly.map(p => { const dx = p[0] - a[0], dy = p[1] - a[1], d = Math.hypot(dx, dy) || 1, k = Math.max(.3, 1 - 24 / d); return [a[0] + dx * k, a[1] + dy * k - 11]; }); } }
+  for (const o of isl) if (o.kind === 'isl') { const v = r(); if (v < .13 && o.R > 40) o.kind = 'forest'; else if (v < .42 && o.R > 52) o.high = 1; }
   // rasterisation : grille fine de 5 px puis champ de distance
-  const S = 5, W = Math.ceil(w / S) + 1, H = Math.ceil(h / S) + 1, walk = new Uint8Array(W * H), bm = new Uint8Array(W * H), hi = new Uint8Array(W * H);
+  const S = 5, W = Math.ceil(w / S) + 1, H = Math.ceil(h / S) + 1, walk = new Uint8Array(W * H);
   fillPoly(walk, W, H, S, region, 1); const val = walk.slice();
   const cap = c => { for (let k = 0; k <= 22; k++) { const x = c.x + (c.dx || 0) * k * 9, y = c.y + (c.dy || 0) * k * 9; fillPoly(walk, W, H, S, Array.from({ length: 20 }, (_, i) => [x + Math.cos(i * .314) * 54, y + Math.sin(i * .314) * 54]), 1); } };
   // chaque îlot est rogné pour laisser au moins 66 px d'eau entre lui, ses voisins et la berge : aucune fente où la horde se coincerait
@@ -102,25 +145,26 @@ function buildLevel(L) {
     const M = new Uint8Array(w1 * h1), B = new Uint8Array(w1 * h1), full = (y, x) => (y + y0) * W + x + x0; fillPoly(M, w1, h1, S, o.poly.map(p => [p[0] - x0 * S, p[1] - y0 * S]), 1); for (let y = 0; y < h1; y++) for (let x = 0; x < w1; x++) B[y * w1 + x] = walk[full(y, x)];
     const far = edt(B, w1, h1); let a = 0; for (let k = 0; k < M.length; k++) if (M[k] && far[k] * S < (o.kind === 'castle' ? 0 : 66)) M[k] = 0; const e = edt(M, w1, h1), d = edt(e.map(v => v * S > 15 ? 0 : 1), w1, h1); for (let k = 0; k < M.length; k++) { if (d[k] * S > 15) M[k] = 0; a += M[k]; }
     if (a * S * S < 5200) { isl.splice(n--, 1); continue; } for (let y = 0; y < h1; y++) for (let x = 0; x < w1; x++) if (M[y * w1 + x]) walk[full(y, x)] = 0;
-    if (o.high && o.high.some(p => { const x = Math.round(p[0] / S) - x0, y = Math.round((p[1] + 14) / S) - y0; return !(x >= 0 && y >= 0 && x < w1 && y < h1 && M[y * w1 + x]); })) o.high = null;
   }
   caves.forEach(cap); if (!ring) gates.forEach(g => cap({ x: g.x, y: g.y, dx: -1, dy: 0 }));
   const inn = edt(walk, W, H), inv = walk.map(v => 1 - v), out = edt(inv, W, H);
-  // on construit seulement sur les îlots, au milieu de la horde : jamais sur les bords de la carte
-  for (const o of isl) { if (o.kind === 'forest' || o.kind === 'castle') fillPoly(bm, W, H, S, o.poly, 0); else fillPoly(bm, W, H, S, o.poly, 1); if (o.high) { fillPoly(bm, W, H, S, o.high.map(p => [p[0], p[1] + 20]), 0); fillPoly(bm, W, H, S, o.high, 1); fillPoly(hi, W, H, S, o.high, 1); } }
-  for (let i = 0; i < bm.length; i++) if (walk[i] || !val[i]) bm[i] = 0;
-  const near = (list, R) => { for (const c of list) for (let y = Math.max(0, (c.y - R) / S | 0); y < Math.min(H, (c.y + R) / S); y++) for (let x = Math.max(0, (c.x - R) / S | 0); x < Math.min(W, (c.x + R) / S); x++) if ((x * S - c.x) ** 2 + (y * S - c.y) ** 2 < R * R) bm[y * W + x] = 0; };
-  near(caves, safe); near(gates, ring ? 230 : 300);   // pas de canons collés aux portes
-  const bd = edt(bm, W, H), c = 10, gw = Math.ceil(w / c) + 2, gh = Math.ceil(h / c) + 2, sdf = new Float32Array(gw * gh), build = new Float32Array(gw * gh), high = new Uint8Array(gw * gh);
+  const c = 10, gw = Math.ceil(w / c) + 2, gh = Math.ceil(h / c) + 2, sdf = new Float32Array(gw * gh), high = new Uint8Array(gw * gh);
   const sd = (x, y) => { x = Math.max(0, Math.min(W - 1, x)); y = Math.max(0, Math.min(H - 1, y)); const i = y * W + x; return walk[i] ? inn[i] * S - 2.5 : -(out[i] * S - 2.5); };
-  for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) { const X = x * 2, Y = y * 2, i = y * gw + x, j = Math.min(H - 1, Y) * W + Math.min(W - 1, X); sdf[i] = (sd(X, Y) * 2 + sd(X + 1, Y) + sd(X - 1, Y) + sd(X, Y + 1) + sd(X, Y - 1)) / 6; build[i] = bd[j] * S; high[i] = hi[j]; }
+  for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) { const X = x * 2, Y = y * 2; sdf[y * gw + x] = (sd(X, Y) * 2 + sd(X + 1, Y) + sd(X - 1, Y) + sd(X, Y + 1) + sd(X, Y - 1)) / 6; }
+  // on construit seulement sur les îlots, au milieu de la horde : jamais sur les bords de la carte, ni collé aux grottes et aux portes
+  const map = { w, h, gw, gh, c, terr: [], plein: 0 }, loin = (l, R, x, y) => l.every(q => (q.x - x) ** 2 + (q.y - y) ** 2 >= R * R), ok = (i, x, y) => loin(caves, safe, x, y) && loin(gates, ring ? 230 : 300, x, y);
+  for (const l of contours(sdf, gw, gh, c, -2)) { let b = null, bn = l.length * .4; for (const o of isl) { const n = l.reduce((s, p) => s + dansPoly(o.poly, p[0], p[1]), 0); if (n > bn) { bn = n; b = o; } } if (b && b.kind === 'isl') { const ys = l.map(p => p[1]), e = Math.max(...ys) - Math.min(...ys); if (b.high && e < 135) b.high = 0; map.terr.push({ ...terrasse(l, b.high ? HAUT2 : Math.max(15, Math.min(HAUT, e * .17))), o: b }); } }
+  poser(map, S, W, H, 46, ok);
+  // une île sans aucune place devient un bois : ce qui est surélevé est toujours constructible
+  const vu = t => { for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) if (map.build[y * gw + x] && dansPoly(t.haut, x * c, y * c)) return true; return false; }, bon = map.terr.filter(vu); for (const o of isl) if (o.kind === 'isl' && !bon.some(t => t.o === o)) { o.kind = 'forest'; o.high = 0; } map.terr = bon; poser(map, S, W, H, 46, ok); const { build, rim, terr } = map;
+  for (const t of terr) if (t.o.high) { const k = new Uint8Array(W * H); fillPoly(k, W, H, S, t.haut, 1); for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) if (k[Math.min(H - 1, y * 2) * W + Math.min(W - 1, x * 2)]) high[y * gw + x] = 1; }
   // décor
   const deco = []; const free = (x, y) => { const i = Math.min(H - 1, y / S | 0) * W + Math.min(W - 1, x / S | 0); return walk[i] ? 0 : out[i] * S; };
   for (let y = 26; y < h; y += 58) for (let x = 20; x < w; x += 62) { const X = x + (r() - .5) * 40, Y = y + (r() - .5) * 36; if (!val[Math.min(H - 1, Y / S | 0) * W + Math.min(W - 1, X / S | 0)]) { if (free(X, Y) > 74 && [...caves, ...gates].every(q => (q.x - X) ** 2 + (q.y - Y) ** 2 > 130 * 130)) deco.push({ k: r() < .82 ? 'tree' : 'rock', x: X, y: Y, s: .85 + r() * .5, q: r() }); } }
   for (const o of isl) if (o.kind === 'forest') { for (let i = 0; i < Math.round(o.R / 11) + 2; i++) { const a = r() * 6.28, q = Math.sqrt(r()) * .62; const p = o.poly[Math.floor(a / 6.284 * o.poly.length)], X = o.x + (p[0] - o.x) * q, Y = o.y + (p[1] - o.y) * q; if (free(X, Y) > 16) deco.push({ k: r() < .8 ? 'tree' : 'rock', x: X, y: Y, s: .7 + r() * .4, q: r() }); } }
   deco.sort((a, b) => a.y - b.y);
   const flat = []; for (let i = 0; i < w * h / 9000; i++) { const X = r() * w, Y = r() * h, f = free(X, Y); if (f > 12) flat.push({ k: r() < .5 ? 'fl' : 'tuft', x: X, y: Y, q: r() }); else if (!f && r() < .35) flat.push({ k: 'peb', x: X, y: Y, q: r() }); }
-  return { L, w, h, c, gw, gh, sdf, build, high, caves, gates, isl, region, safe, deco, flat, ring, cx, cy, theme: THEMES[L.theme] };
+  return { L, w, h, c, gw, gh, sdf, build, rim, terr, plein: 0, high, caves, gates, isl, region, safe, deco, flat, ring, cx, cy, theme: THEMES[L.theme] };
 }
 
 // ---------- Cartes à goulots ----------
@@ -162,24 +206,22 @@ function buildGoulots(L) {
     for (let i = 0; i < N; i++) { const a = i / N * 6.2832 + .26, x = cx + Math.cos(a) * 690 * sq, y = cy + Math.sin(a) * 640; if (x > 300 && x < w - 300 && y > 260 && y < h - 260 && caves.every(c => Math.hypot(c.x - x, c.y - y) > 330)) solid.push(taille(octo(x, y, 62), 12)); }
   } else for (const [x, y] of L.g) gates.push({ x, y, a: Math.PI });
   const walk = new Uint8Array(W * H).fill(1); for (const p of solid) fillPoly(walk, W, H, S, p, 0);
-  const isl = solid.map(p => { let A = 0; p.forEach((a, i) => { const b = p[(i + 1) % p.length]; A += a[0] * b[1] - b[0] * a[1]; }); const s = A > 0 ? 1 : -1, q = hache(p), n = q.length;
-    // le haut de la roche : son bord avant recule, la falaise tient entre les deux
-    const top = q.map((v, i) => { const a = q[(i + n - 1) % n], b = q[(i + 1) % n], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, f = Math.max(0, -(b[0] - a[0]) * s / l); return [v[0], v[1] - 20 * f]; });
-    const c = p.reduce((s, v) => [s[0] + v[0] / p.length, s[1] + v[1] / p.length], [0, 0]); return { poly: q, top, x: c[0], y: c[1], R: 80, kind: 'roc' }; });
+  const isl = solid.map(p => { const q = hache(p);
+    const c = p.reduce((s, v) => [s[0] + v[0] / p.length, s[1] + v[1] / p.length], [0, 0]); return { poly: q, x: c[0], y: c[1], R: 80, kind: 'roc' }; });
   if (ring) { const p = Array.from({ length: 40 }, (_, i) => [cx + Math.cos(i / 40 * 6.2832) * 205, cy + Math.sin(i / 40 * 6.2832) * 205]); solid.push(p); fillPoly(walk, W, H, S, p, 0); isl.push({ poly: p, x: cx, y: cy, R: 205, kind: 'castle' }); }
   const seul = walk.slice(), cap = c => { for (let k = 0; k <= 9; k++) { const x = c.x + (c.dx || 0) * k * 9, y = c.y + (c.dy || 0) * k * 9; fillPoly(walk, W, H, S, Array.from({ length: 20 }, (_, i) => [x + Math.cos(i * .314) * 54, y + Math.sin(i * .314) * 54]), 1); } }; caves.forEach(cap); if (!ring) gates.forEach(g => cap({ x: g.x, y: g.y, dx: -1, dy: 0 }));
-  const inn = edt(walk, W, H), out = edt(walk.map(v => 1 - v), W, H), bm = new Uint8Array(W * H), safe = L.safe || 330;
-  // on construit sur la roche, à moins de 120 px d'un couloir
-  for (let i = 0; i < bm.length; i++) { const x = i % W * S, y = (i / W | 0) * S; bm[i] = !walk[i] && !seul[i] && out[i] * S < 120 && x > 36 && y > 60 && x < w - 36 && y < h - 30 ? 1 : 0; }
-  const near = (l, R) => { for (const c of l) for (let y = Math.max(0, (c.y - R) / S | 0); y < Math.min(H, (c.y + R) / S); y++) for (let x = Math.max(0, (c.x - R) / S | 0); x < Math.min(W, (c.x + R) / S); x++) if ((x * S - c.x) ** 2 + (y * S - c.y) ** 2 < R * R) bm[y * W + x] = 0; }; near(caves, safe); near(gates, ring ? 200 : 210); if (ring) near([{ x: cx, y: cy }], 230);
-  const bd = edt(bm, W, H), c = 10, gw = Math.ceil(w / c) + 2, gh = Math.ceil(h / c) + 2, sdf = new Float32Array(gw * gh), build = new Float32Array(gw * gh), high = new Uint8Array(gw * gh);
+  const inn = edt(walk, W, H), out = edt(walk.map(v => 1 - v), W, H), safe = L.safe || 330;
+  const c = 10, gw = Math.ceil(w / c) + 2, gh = Math.ceil(h / c) + 2, sdf = new Float32Array(gw * gh), high = new Uint8Array(gw * gh);
   const sd = (x, y) => { x = Math.max(0, Math.min(W - 1, x)); y = Math.max(0, Math.min(H - 1, y)); const i = y * W + x; return walk[i] ? inn[i] * S - 2.5 : -(out[i] * S - 2.5); };
-  for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) { const X = x * 2, Y = y * 2, i = y * gw + x; sdf[i] = (sd(X, Y) * 2 + sd(X + 1, Y) + sd(X - 1, Y) + sd(X, Y + 1) + sd(X, Y - 1)) / 6; build[i] = bd[Math.min(H - 1, Y) * W + Math.min(W - 1, X)] * S; }
+  for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) { const X = x * 2, Y = y * 2, i = y * gw + x; sdf[i] = (sd(X, Y) * 2 + sd(X + 1, Y) + sd(X - 1, Y) + sd(X, Y + 1) + sd(X, Y - 1)) / 6; }
+  // on construit sur la roche, à moins de 120 px d'un couloir
+  const map = { w, h, gw, gh, c, plein: 1, terr: contours(sdf, gw, gh, c, -2).filter(l => !ring || Math.hypot(l[0][0] - cx, l[0][1] - cy) > 240).map(l => terrasse(l, HAUT)) }, loin = (l, R, x, y) => l.every(q => (q.x - x) ** 2 + (q.y - y) ** 2 >= R * R);
+  poser(map, S, W, H, 42, (i, x, y) => !seul[i] && out[i] * S < 120 && loin(caves, safe, x, y) && loin(gates, ring ? 200 : 210, x, y) && (!ring || Math.hypot(x - cx, y - cy) > 230)); const { build, rim, terr } = map;
   const free = (x, y) => { const i = Math.min(H - 1, y / S | 0) * W + Math.min(W - 1, x / S | 0); return walk[i] ? 0 : out[i] * S; }, deco = [], flat = [];
   for (let y = 26; y < h; y += 58) for (let x = 20; x < w; x += 62) { const X = x + (r() - .5) * 40, Y = y + (r() - .5) * 36; if (X > 0 && Y > 0 && free(X, Y) > 150 && [...caves, ...gates].every(q => (q.x - X) ** 2 + (q.y - Y) ** 2 > 140 * 140) && (!ring || Math.hypot(X - cx, Y - cy) > 260)) deco.push({ k: r() < .82 ? 'tree' : 'rock', x: X, y: Y, s: .8 + r() * .45, q: r() }); }
   for (let i = 0; i < w * h / 9000; i++) { const X = r() * w, Y = r() * h, f = free(X, Y); if (f > 12) flat.push({ k: r() < .5 ? 'fl' : 'tuft', x: X, y: Y, q: r() }); else if (!f && r() < .35) flat.push({ k: 'peb', x: X, y: Y, q: r() }); }
   const edges = solid.flatMap(p => p.map((a, i) => { const b = p[(i + 1) % p.length]; return [a[0], a[1], b[0], b[1]]; }));
-  return { L, w, h, c, gw, gh, sdf, build, high, caves, gates, isl, region: [], safe, deco, flat, ring, cx, cy, theme: THEMES[L.theme], solid, edges, net: 1 };
+  return { L, w, h, c, gw, gh, sdf, build, rim, terr, plein: 1, high, caves, gates, isl, region: [], safe, deco, flat, ring, cx, cy, theme: THEMES[L.theme], solid, edges, net: 1 };
 }
 // Trajet d'un laser posé en x, y et tourné vers a : il sort de la roche, puis rebondit `n` fois sur les parois. Rien si la roche est trop épaisse devant lui.
 function rayon(M, x, y, a, len, n) {

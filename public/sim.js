@@ -31,7 +31,7 @@ const BAL = { n: 12.5, hp: .28, g1: 1.1, g2: 1.5, g3: 1.38, late: .26, lvl: .1, 
   // horde : monstres d'une vague à partir de `full` ; kn : ce que gagne un effet de zone à toucher une foule plus dense (exposant)
   horde: 30000, full: 10, kn: .45, mult: 1.5, hpCap: 4,
   // taille de la horde par carte, réglée sur des parties simulées (tools/regle.js)
-  flux: { vallon: .74, terrasses: .47, dunes: .52, marais: .4, citadelle: .39, col: .48, tombes: .38, volcan: .33, cristal: .4, siege: .47, coude: 5, vannes: 2.6, boucle: 5, losanges: 2.5, colonnes: 5.5, coeur: 2.2 } };
+  flux: { vallon: .74, terrasses: .31, dunes: .52, marais: .4, citadelle: .39, col: .48, tombes: .38, volcan: .33, cristal: .4, siege: .47, coude: 5, vannes: 2.6, boucle: 5, losanges: 2.5, colonnes: 5.5, coeur: 2.2 } };
 
 const MODES = { first: 'Premier', dense: 'Foule', strong: 'Costaud', near: 'Proche' };
 
@@ -47,7 +47,8 @@ const NBX = [1, -1, 0, 0, 1, 1, -1, -1], NBY = [0, 0, 1, -1, 1, -1, 1, -1];
 const RIVER = 19;   // demi-largeur d'une rivière
 const CLEAR = 96;   // terrain qu'une tour neuve demande autour d'elle, en plus de l'emprise de ses voisines : trois ou quatre tours par îlot, pas dix
 const cannonZone = t => cannonFoot(t) + (MAP.L.cap ? 26 : CLEAR);   // cartes à goulots : le nombre de tours est limité, elles peuvent se serrer
-const canBuildAt = (x, y) => x > 20 && y > 20 && x < MAP.w - 20 && y < MAP.h - 20 && bil(BUILD, x, y) > 8;
+// place pour une tour en x, y : la demi-largeur qu'elle peut atteindre sans dépasser sa terrasse. Tout le carré autour du point doit être permis.
+const roomAt = (x, y) => { if (!(x > 20 && y > 20 && x < MAP.w - 20 && y < MAP.h - 20)) return 0; const k = (y / C | 0) * GW + (x / C | 0); return Math.min(BUILD[k], BUILD[k + 1], BUILD[k + GW], BUILD[k + GW + 1]); }, canBuildAt = (x, y) => roomAt(x, y) > 0;
 const highAt = (x, y) => HIGH[Math.round(y / C) * GW + Math.round(x / C)] > 0;
 
 // étape d'une tour, de 0 (canon de base) à 4
@@ -458,6 +459,14 @@ class Sim {
   // ---------- Tourelles ----------
   full() { return !!this.L.cap && this.towers.length >= this.L.cap; }
   canPlace(x, y) { return !this.full() && canBuildAt(x, y) && !this.walls.some(w => this.wallDist(w, x, y)[0] < 48) && !this.towers.some(t => (t.x - x) ** 2 + (t.y - y) ** 2 < cannonZone(t) ** 2); }
+  // la place permise la plus proche du pointeur, sur la même terrasse : la tour s'y aimante au lieu d'être refusée au bord
+  snap(x, y) {
+    if (this.full()) return null;
+    if (this.canPlace(x, y)) {   // sur les îlots, la tour glisse un peu vers l'endroit le plus large, pour avoir la place de grandir
+      let b = { x, y }, v = roomAt(x, y); if (!this.L.cap) for (let d = 10; d <= 50; d += 10) for (let i = 0; i < 16; i++) { const X = x + Math.cos(i * .3927) * d, Y = y + Math.sin(i * .3927) * d, r = roomAt(X, Y) - d * .35; if (r > v + 2 && this.canPlace(X, Y)) { v = r; b = { x: X, y: Y }; } } return b;
+    } const roc = bil(SDF, x, y) < 0, far = roc ? 130 : 60, pas = (X, Y) => { let v = roc; for (let i = 1; i <= 8; i++) { const s = bil(SDF, x + (X - x) * i / 8, y + (Y - y) * i / 8) < 0; if (v && !s) return false; v = s; } return true; };
+    for (let d = 6; d <= far; d += 6) { let b = null, br = 0; for (let i = 0, n = Math.ceil(d * .8) + 6; i < n; i++) { const X = x + Math.cos(i / n * 6.2832) * d, Y = y + Math.sin(i / n * 6.2832) * d, r = roomAt(X, Y); if (r > br && this.canPlace(X, Y) && pas(X, Y)) { b = { x: X, y: Y }; br = r; } } if (b) return b; } return null;
+  }
   cost(arme) { return Math.round(BASE.cost * (arme ? ARMES[arme].k : 1) * Math.pow(1 + BAL.cost / this.eco, this.towers.length) / 5) * 5; }
   // direction par défaut d'une arme orientée : droit vers le couloir le plus proche
   face(x, y) { let b = 0, bd = 1e9; for (let i = 0; i < 48; i++) { const a = i / 48 * 6.2832; for (let d = 0; d < 170; d += 5) if (bil(SDF, x + Math.cos(a) * d, y + Math.sin(a) * d) > 6) { if (d < bd - 2) { bd = d; b = a; } break; } } return b; }
@@ -468,7 +477,7 @@ class Sim {
   place(x, y, free, arme, dir) {
     if (!this.L.cap || !ARMES[arme] || !ARMES[arme].form) arme = null; const A = arme && ARMES[arme], c = this.cost(arme); if (A && dir === undefined) dir = this.face(x, y); if (!free && A && !this.aimOk(x, y, arme, dir)) return null; if (!free && (this.gold < c || !this.canPlace(x, y))) return null;
     if (!free) this.gold -= c;
-    const t = { id: this.tid++, arme, dir: dir || 0, sty: A ? A.sty : null, skins: [], pal: 0, dna: Math.floor(this.rng() * 1e9), x, y, form: 'boulet', high: highAt(x, y), lvl: 1, ups: [], ess: [], made: [], goal: 200, kw: 0, medals: 0, bought: 0, hands: {}, inv: c, ang: 0, cd: .2, mode: 'first', kills: 0, dealt: 0, shotN: 0, frz: 0, timers: {}, anim: 0, neigh: 0, tcond: [], dcond: [], procs: {} };
+    const t = { id: this.tid++, arme, dir: dir || 0, sty: A ? A.sty : null, skins: [], pal: 0, dna: Math.floor(this.rng() * 1e9), x, y, room: roomAt(x, y), form: 'boulet', high: highAt(x, y), lvl: 1, ups: [], ess: [], made: [], goal: 200, kw: 0, medals: 0, bought: 0, hands: {}, inv: c, ang: 0, cd: .2, mode: 'first', kills: 0, dealt: 0, shotN: 0, frz: 0, timers: {}, anim: 0, neigh: 0, tcond: [], dcond: [], procs: {} };
     this.towers.push(t); this.refresh(); return t;
   }
   sell(t) { this.gold += Math.round(t.inv * .7); this.towers.splice(this.towers.indexOf(t), 1); this.refresh(); }
@@ -930,12 +939,12 @@ class Sim {
   }
   skyEnd() { if (!this.wx) return; this.wx = null; this.wg = this.wr = 1; this.ws = [1, 1, 1]; this.refresh(); }
 
-  save() { return { v: 9, hard: this.hard, horde: this.horde, walls: this.walls.map(({ x1, y1, x2, y2, lvl, inv, kills }) => ({ x1, y1, x2, y2, lvl, inv, kills })), combos: this.combos, deck: this.deck, evo: this.evo, level: this.L.id, gold: this.gold, hp: this.hp, maxHp: this.maxHp, wave: this.wave, kills: this.kills, leaks: this.leaks, winWave: this.winWave, ordC: this.ordC, ordG: this.ordG, towers: this.towers.map(({ arme, dir, x, y, lvl, ups, ess, made, goal, medals, fresh, hands, wk, bought, inv, mode, userMode, kills, kw, dealt, sty, arm, pal, dna, skins }) => ({ arme, dir, sty, arm, pal, dna, skins, x, y, lvl, ups, ess, made, goal, medals, fresh, hands, wk, bought, inv, mode, userMode, kills, kw, dealt })) }; }
+  save() { return { v: 10, hard: this.hard, horde: this.horde, walls: this.walls.map(({ x1, y1, x2, y2, lvl, inv, kills }) => ({ x1, y1, x2, y2, lvl, inv, kills })), combos: this.combos, deck: this.deck, evo: this.evo, level: this.L.id, gold: this.gold, hp: this.hp, maxHp: this.maxHp, wave: this.wave, kills: this.kills, leaks: this.leaks, winWave: this.winWave, ordC: this.ordC, ordG: this.ordG, towers: this.towers.map(({ arme, dir, x, y, lvl, ups, ess, made, goal, medals, fresh, hands, wk, bought, inv, mode, userMode, kills, kw, dealt, sty, arm, pal, dna, skins }) => ({ arme, dir, sty, arm, pal, dna, skins, x, y, lvl, ups, ess, made, goal, medals, fresh, hands, wk, bought, inv, mode, userMode, kills, kw, dealt })) }; }
   load(s) {
     if (!(s.v > 3)) { s.deck = null; for (const o of s.towers) o.hands = {}; }   // partie d'avant les nouveaux styles
     for (const k of ['evo', 'gold', 'hp', 'maxHp', 'wave', 'kills', 'leaks', 'winWave', 'ordC', 'ordG']) this[k] = s[k]; this.next = null; this.combos = s.combos || {}; if (!(s.v > 4)) { this.gold = Math.min(this.gold, 700); this.next = null; } for (const w of s.walls || []) if (s.v > 7) this.addWall(w, w); else this.gold += w.inv || 0; if (!this.next) this.next = this.genWave(this.wave + 1);
-    if (!(s.v > 7)) for (const [i, o] of s.towers.entries()) {   // les cartes ont changé de forme : chaque tour va sur la place libre la plus proche, sinon elle est remboursée
-      const old = this.towers; this.towers = s.towers.slice(0, i).filter(q => q.x !== null); let p = null; for (let d = 0; d < 2400 && !p; d += 20) for (let a = 0, n = 1 + d / 12 | 0; a < n && !p; a++) { const x = o.x + Math.cos(a / n * 6.283) * d, y = o.y + Math.sin(a / n * 6.283) * d; if (this.canPlace(x, y)) p = [x, y]; } this.towers = old; if (p) [o.x, o.y] = p; else { o.x = null; this.gold += o.inv || 0; }
+    if (!(s.v > 9)) for (const [i, o] of s.towers.entries()) {   // les cartes ont changé de forme : chaque tour va sur la place libre la plus proche, sinon elle est remboursée
+      const old = this.towers; this.towers = s.towers.slice(0, i).filter(q => q.x !== null); let p = null; for (let d = 0; d < 2400 && !p; d += 20) for (let a = 0, n = 1 + d / 12 | 0; a < n && !p; a++) { const x = o.x + Math.cos(a / n * 6.283) * d, y = o.y + Math.sin(a / n * 6.283) * d; if (this.canPlace(x, y) && (!o.arme || this.aimOk(x, y, o.arme, o.dir))) p = [x, y]; } this.towers = old; if (p) [o.x, o.y] = p; else { o.x = null; this.gold += o.inv || 0; }
     }
     s.towers = s.towers.filter(o => o.x !== null);
     for (const o of s.towers) Object.assign(this.place(o.x, o.y, true, o.arme, o.dir), o, o.sty && !STYLE_LIST.includes(o.sty) ? { sty: STYLE_OLD[o.sty] || STYLE_LIST[0] } : 0); if (s.deck) this.deck = [...makeDeck(this.rng).filter(d => !s.deck.some(o => o.sty === d.sty)), ...s.deck]; this.refresh(); for (const o of s.towers) { const t = this.towers.find(q => q.x === o.x && q.y === o.y); t.mode = o.mode; if (o.kw === undefined) t.kw = o.kills; }

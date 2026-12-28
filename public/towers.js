@@ -17,7 +17,9 @@ const cannonStage = t => { const l = cannonLevel(t); return !t.sty || l < 2 && !
 const _from = [1, 2, 5, 8, 11], _step = [0, .07, .06, .05, .035];
 // À l'intérieur d'une étape, la tour grandit un peu à chaque niveau
 // Cartes à goulots : peu de tours et toute la carte à l'écran, les petites sont dessinées plus grandes
-const _gros = [1.35, 1.32, 1.15, 1, 1], cannonGrow = t => (1 + (cannonLevel(t) - _from[cannonStage(t)]) * _step[cannonStage(t)]) * (MAP && MAP.L.cap ? _gros[cannonStage(t)] : 1);
+const _gros = [1.35, 1.32, 1.15, 1, 1], _brut = t => (1 + (cannonLevel(t) - _from[cannonStage(t)]) * _step[cannonStage(t)]) * (MAP && MAP.L.cap ? _gros[cannonStage(t)] : 1);
+// Une tour ne déborde jamais de sa terrasse : t.room est la demi-largeur libre autour d'elle (voir roomAt). Elle grandit à chaque niveau, de moins en moins vite quand la place manque.
+const cannonGrow = t => { const g = _brut(t); if (!t.room || t.room >= ROOM) return g; const n = towerSize(t).w * .44 * g; return g / Math.sqrt(1 + n * n * (1 / t.room ** 2 - 1 / ROOM ** 2)); };
 const TOWER_H = [46, 62, 92, 128, 168], SOCLE_UP = [0, 0, 5, 9, 12];
 const towerImg = (sty, s) => STYLES[sty].im || sty + '_' + s;
 // Éléments de base d'une tour, du premier reçu au dernier

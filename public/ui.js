@@ -104,7 +104,7 @@ function aimDone(more) {
 }
 function shopPanel() {
   body.innerHTML = (sim.L.cap ? arsenal() : `<button id="buy" class="${buy ? 'on' : ''}" title="Touche C"><span><b>Canon</b><span class="cost">${fr(sim.cost())} pièces</span></span></button>
-  <div class="box"><p style="margin:0">${buy ? 'Touche un îlot pour le poser, hors des cercles rouges autour des grottes. Les plateaux donnent +18 % de portée. Échap pour annuler, Maj pour en poser plusieurs.' : wallK !== null ? WALL.tx + ' Clique le départ, puis l’arrivée.' : 'Une tour a besoin de place, et chacune coûte plus cher que la précédente : peu de tours, bien évoluées, et des rivières maudites pour guider la horde devant elles.'}</p></div>`) + `
+  <div class="box"><p style="margin:0">${buy ? 'Touche une terrasse pour le poser, hors des cercles rouges autour des grottes. L’anneau doré montre la place qu’il prendra au dernier niveau. Les plateaux donnent +18 % de portée. Échap pour annuler, Maj pour en poser plusieurs.' : wallK !== null ? WALL.tx + ' Clique le départ, puis l’arrivée.' : 'Une tour a besoin de place, et chacune coûte plus cher que la précédente : peu de tours, bien évoluées, et des rivières maudites pour guider la horde devant elles.'}</p></div>`) + `
   ${towersHTML()}
   ${reactHTML(liveCombos())}
   <button class="sm" id="codex">Carnet des combos (${[...codex].filter(k => ESS[k].tier > 1).length + found.size} / ${ESS_KEYS.length - BASES.length + REACT_KEYS.length})</button>`;
@@ -388,11 +388,12 @@ gl.addEventListener('pointerup', e => {
   if (vise) { if (moved < 90) { aimAt(p); aimDone(e.shiftKey); } return; }
   if (moved > 6) return;
   if (wallK !== null) { snd('no'); toast(sim.wallStart(p.x, p.y)); return; }
+  const pose = buy && sim.snap(p.x, p.y); if (pose) { p.x = pose.x; p.y = pose.y; }   // aimantée à la place libre la plus proche
   if (buy && sim.L.cap) {
-    const no = sim.gold < price() ? 'Pas assez d’or' : sim.canPlace(p.x, p.y) ? '' : sim.full() ? `Limite atteinte : ${sim.L.cap} tourelles` : CAVES.some(c => Math.hypot(c.x - p.x, c.y - p.y) < MAP.safe) ? 'Trop près d’une grotte' : bil(SDF, p.x, p.y) > -6 ? 'Pose-la sur la roche, au bord du couloir' : 'Impossible de construire ici'; if (no) { snd('no'); toast(no); return; }
+    const no = sim.gold < price() ? 'Pas assez d’or' : sim.canPlace(p.x, p.y) ? '' : sim.full() ? `Limite atteinte : ${sim.L.cap} tourelles` : CAVES.some(c => Math.hypot(c.x - p.x, c.y - p.y) < MAP.safe) ? 'Trop près d’une grotte' : bil(SDF, p.x, p.y) > -6 ? 'Pose-la en hauteur, sur la roche' : 'Impossible de construire ici'; if (no) { snd('no'); toast(no); return; }
     vise = { x: p.x, y: p.y, dir: sim.face(p.x, p.y) }; if (oriented(arme)) { snd('shot'); panel(true); } else aimDone(e.shiftKey); return;
   }
-  if (buy) { const t = sim.place(p.x, p.y); if (!t) { snd('no'); toast(sim.gold < sim.cost() ? 'Pas assez d’or' : CAVES.some(c => Math.hypot(c.x - p.x, c.y - p.y) < MAP.safe) ? 'Trop près d’une grotte' : 'Impossible de construire ici'); return; } snd('buy'); if (!e.shiftKey || sim.gold < sim.cost()) buy = false; panel(true); autosave(); return; }
+  if (buy) { const t = sim.place(p.x, p.y); if (!t) { snd('no'); toast(sim.gold < sim.cost() ? 'Pas assez d’or' : CAVES.some(c => Math.hypot(c.x - p.x, c.y - p.y) < MAP.safe) ? 'Trop près d’une grotte' : bil(SDF, p.x, p.y) > 0 ? 'Pose-la en hauteur, sur une terrasse' : 'Pas assez de place ici'); return; } snd('buy'); if (!e.shiftKey || sim.gold < sim.cost()) buy = false; panel(true); autosave(); return; }
   let b = null, bd = 1; for (const t of sim.towers) { const d0 = ((t.x - p.x) ** 2 + (t.y - p.y) ** 2) / Math.max(30, 24 / cam.z, cannonFoot(t) * 1.4) ** 2, z = towerSize(t), g = cannonGrow(t), on = Math.abs(t.x - p.x) < z.w * g * .36 && p.y < t.y && p.y > t.y - z.h * g * .92 ? .9 : 2; for (const d of [d0, on]) if (d < bd) { bd = d; b = t; } } ui.sel = b; ui.wall = null; if (!b) ui.wall = wallUnder(p); panel(); if (b) { side.scrollTop = 0; if (sim.can(b, 'vague')) cards(b, 'vague'); else if (sim.can(b, 'victimes')) cards(b, 'victimes'); }
 });
 gl.addEventListener('wheel', e => { e.preventDefault(); if (sim) zoomAt(Math.exp(-Math.max(-120, Math.min(120, e.deltaY * (e.deltaMode ? 30 : 1))) * .0016), ...loc(e)); }, { passive: false });
@@ -461,7 +462,7 @@ function frame(now) {
   }
   if (held.size && !modal) { const v = 900 * rd / cam.z; cam.x += (held.has('ArrowRight') - held.has('ArrowLeft')) * v; cam.y += (held.has('ArrowDown') - held.has('ArrowUp')) * v; clampCam(); }
   evoBar(); markStep(); floatStep(run ? rd : 0);
-  const m = mouse && toWorld(mouse.x, mouse.y); ui.placing = buy && !vise;
+  let m = mouse && toWorld(mouse.x, mouse.y); if (m && buy && !vise) m = sim.snap(m.x, m.y) || m; ui.placing = buy && !vise;
   ui.ghost = vise || m && buy && sim.L.cap ? armeGhost(m) : m && buy ? { cannon: true, x: m.x, y: m.y, r: FORMS.boulet.range * (canBuildAt(m.x, m.y) && highAt(m.x, m.y) ? 1.18 : 1), ok: sim.canPlace(m.x, m.y) } : m && wallK !== null ? wallA && !(wallA.neuf && Math.hypot(mouse.x - wallA.sx, mouse.y - wallA.sy) < 14) ? { start: 1, plan: sim.wallLine(wallA.x, wallA.y, m.x, m.y) } : { start: 0, x: m.x, y: m.y, why: sim.wallStart(m.x, m.y) } : null; if (ui.ghost && ui.ghost.why !== undefined) ui.ghost.ok = !ui.ghost.why; traceTag(ui.ghost); ui.sdt = run ? rd * speed : 0;
   stage.classList.toggle('placing', buy || !!vise || wallK !== null); sounds(); R.cam = { x: cam.x, y: cam.y, z: cam.z * gl.width / VW }; R.consume(sim); R.draw(sim, run ? rd * Math.min(speed, 2) : 0, ui); badges();
   if (hb % 30 === 0) ui.paths = sim.state === 'build' && sim.H.info > 1 ? findPaths() : null;

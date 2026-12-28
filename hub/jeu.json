@@ -20,7 +20,7 @@
   "but": "Repousse toutes les vagues de la carte avant que ton château tombe.",
   "regles": [
     "Chacun joue sa propre partie : choisis ta difficulté puis ta carte, avec son aperçu et ton record.",
-    "Pose tes canons sur les îlots, au bord du chemin des monstres. Impossible trop près des grottes.",
+    "Pose tes canons sur les zones surélevées, au bord du chemin des monstres. Impossible trop près des grottes.",
     "Sur les cartes « goulots », le nombre de tourelles est limité : lasers, lance-flammes et mortiers se posent sur la roche, au bord des couloirs.",
     "Chaque monstre qui atteint une porte enlève des PV. À zéro, ton château tombe et ta partie s'arrête.",
     "Entre deux vagues, une carte est offerte au canon de ton choix. Les suivantes se paient en pièces.",
@@ -31,7 +31,7 @@
   "commandes": [
     { "action": "Se déplacer sur la carte", "ordinateur": "Glisser, ou les flèches" },
     { "action": "Zoomer", "ordinateur": "Molette" },
-    { "action": "Acheter un canon", "ordinateur": "C, puis clic sur un îlot" },
+    { "action": "Acheter un canon", "ordinateur": "C, puis clic sur une zone surélevée" },
     { "action": "Choisir ou réorienter une arme (goulots)", "ordinateur": "1 à 5, puis O" },
     { "action": "Lancer la vague, ou pause", "ordinateur": "Espace" },
     { "action": "Améliorer le canon choisi", "ordinateur": "U" },
