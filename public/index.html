@@ -29,7 +29,6 @@ h1,h2,h3,.t{font-family:var(--T);font-weight:800;margin:0;line-height:1.15}
 .pill,.sq,#next,#evo,.box,#mini{border:1px solid var(--bz);box-shadow:0 0 0 2px var(--ink),0 5px 14px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,226,170,.18)}
 .pill{display:flex;align-items:center;gap:7px;background:linear-gradient(#352a21,#1a1410);color:#fbefd6;border-radius:5px;padding:5px 14px 5px 8px;font:700 18px/1.15 var(--T);font-variant-numeric:lining-nums tabular-nums;text-shadow:0 1px 2px #000}
 .pill svg{width:23px;height:23px;flex:none}
-#breach{background:linear-gradient(#c43a24,#6d160c);padding-left:14px}
 .sq{width:43px;height:43px;border-radius:5px;background:linear-gradient(#40332a,#1e1713);font:700 16px/1 var(--T);padding:0;color:#f4e3c0}
 .sq:hover,.sm:hover{filter:brightness(1.22)}
 .sq.on{background:linear-gradient(#d99f34,#7a4d10);color:#fff}
@@ -161,7 +160,6 @@ body:not(.play) .hud,body:not(.play) #evo,body:not(.play) #marks,body:not(.play)
         <span class="pill" style="padding-left:15px" id="wave"></span>
         <span class="pill" id="jour" title="Jour"><i></i></span>
         <span class="pill" style="padding-left:15px" id="cnt" title="Monstres sur la carte"></span>
-        <span class="pill" id="breach" title="Plus il en passe d'affilée, plus chacun fait mal" hidden></span>
       </div>
       <div><button class="sq" id="snd" aria-label="Son">Son</button><button class="sq" id="pause" aria-label="Pause">II</button><button class="sq" id="spd" aria-label="Vitesse">x1</button><button class="sq" id="full" aria-label="Plein écran" title="Plein écran (touche F)"><svg viewBox="0 0 24 24" width="24" height="24" style="display:block;margin:auto"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button class="sq" id="menu" title="Menu : carte, difficulté, aide (touche M)">Menu</button></div>
     </div>
@@ -195,6 +193,7 @@ body:not(.play) .hud,body:not(.play) #evo,body:not(.play) #marks,body:not(.play)
 <script src="ground.js"></script>
 <script src="lumiere.js"></script>
 <script src="render.js"></script>
+<script src="tasse.js"></script>
 <script src="ui.js"></script>
 </body>
 </html>

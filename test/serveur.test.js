@@ -21,3 +21,9 @@ test("rien hors de public/, et aucune demande ne fait tomber le serveur", async 
   assert.match(await brut("GET /../../etc/passwd HTTP/1.1\r\nHost: x\r\n\r\n"), /404/); assert.match(await brut("n'importe quoi\r\n\r\n"), /400/);
   await brut("GET /ws HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n"); assert.equal((await fetch(ici)).status, 200);
 });
+test("les sauvegardes tassées se relisent à l'identique", async () => {
+  const { readFileSync } = await import("node:fs"), vm = await import("node:vm"), T = vm.runInNewContext(`${readFileSync("public/tasse.js", "utf8")};TASSE`, { Error });
+  const h = (n) => Math.abs(Math.sin(n) * 1e6), un = JSON.stringify([...Array(400)].map((_, i) => ({ i, nom: `Canon à résine · “${i % 7}”\n\\`, x: h(i), a: "aaaaaaaaaaaaaaaaaaaa" })));
+  for (const t of ["", "court", un, un + un + un, "a".repeat(70000), [...Array(40000)].map((_, i) => String.fromCharCode(32 + (h(i) % 900))).join(""), un + "\u{1F409}"]) assert.equal(T.ouvrir(T.serrer(t)), t);
+  assert.ok(T.serrer(un + un + un).length < un.length); assert.equal(T.ouvrir(null), null);
+});

@@ -1,11 +1,11 @@
 // Règles hors combat : difficultés, météo et obstacles. Sans dessin : la simulation s'en sert aussi sous Node.
 'use strict';
-// hp, n : résistance et nombre des monstres ; dmg : PV perdus par monstre passé ; gold : pièces gagnées ; info : ce qu'on sait avant la vague (2 : tout, trajets compris ; 1 : grottes et quantités ; 0 : rien) ; wx : fréquence de la météo ; from : première vague touchée
+// hp, n : résistance et nombre des monstres ; pv : points de vie du château, un de moins par monstre passé ; gold : pièces gagnées ; info : ce qu'on sait avant la vague (2 : tout, trajets compris ; 1 : grottes et quantités ; 0 : rien) ; wx : fréquence de la météo ; from : première vague touchée
 const HARD = [
-  { id: 'facile',    nm: 'Facile',    c: '#5da23c', hp: .7, n: .7, dmg: .7, gold: 1.3, info: 2, wx: 0,   from: 99, tx: 'Horde réduite, temps calme. Tu vois par où passe chaque vague.' },
-  { id: 'normal',    nm: 'Normal',    c: '#3f8fd0', hp: 1,   n: 1,   dmg: 1,  gold: 1,    info: 1, wx: .35, from: 7,  tx: 'Tu sais d’où sort la horde et combien, pas par où elle passe. Un peu de météo.' },
-  { id: 'difficile', nm: 'Difficile', c: '#dd8420', hp: 1.35, n: 1.25, dmg: 1.2, gold: .87, info: 0, wx: .7,  from: 4,  tx: 'Aucune annonce. Les vagues sont les mêmes à chaque essai : apprends-les par cœur.' },
-  { id: 'cauchemar', nm: 'Cauchemar', c: '#c8351f', hp: 1.8, n: 1.5, dmg: 1.4, gold: .76,  info: 0, wx: 1,   from: 2,  tx: 'Aucune annonce, monstres très durs et une catastrophe à chaque vague.' },
+  { id: 'facile',    nm: 'Facile',    c: '#5da23c', hp: .7, n: .7, pv: 6000, gold: 1.3, info: 2, wx: 0,   from: 99, tx: 'Horde réduite, temps calme. Tu vois par où passe chaque vague.' },
+  { id: 'normal',    nm: 'Normal',    c: '#3f8fd0', hp: 1,   n: 1,   pv: 5000,  gold: 1,    info: 1, wx: .35, from: 7,  tx: 'Tu sais d’où sort la horde et combien, pas par où elle passe. Un peu de météo.' },
+  { id: 'difficile', nm: 'Difficile', c: '#dd8420', hp: 1.35, n: 1.25, pv: 4000, gold: .87, info: 0, wx: .7,  from: 4,  tx: 'Aucune annonce. Les vagues sont les mêmes à chaque essai : apprends-les par cœur.' },
+  { id: 'cauchemar', nm: 'Cauchemar', c: '#c8351f', hp: 1.8, n: 1.5, pv: 3500, gold: .76,  info: 0, wx: 1,   from: 2,  tx: 'Aucune annonce, monstres très durs et une catastrophe à chaque vague.' },
 ];
 // s : durée ; range, rate : portée et cadence des tours ; spd : vitesse des monstres au sol, volants, souterrains ; per : secondes entre deux coups du ciel
 const WEATHER = {

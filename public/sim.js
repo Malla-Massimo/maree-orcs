@@ -3,6 +3,8 @@
 if (typeof require !== 'undefined' && typeof LEVELS === 'undefined') {
   Object.assign(globalThis, require('./maps.js'), require('./augments.js'), require('./summons.js'), require('./families.js'), require('./reactions.js'), require('./rules.js')); Object.assign(globalThis, require('./essences.js'));
 }
+// Vies : chaque monstre passé coûte 1 PV, un chef BOSS_PV ; REGEN : part rendue après chaque vague
+const BOSS_PV = 500, REGEN = .1;
 const DT = 1 / 30, MAXN = 66000, KR = .62,   // KR : taille d'un monstre ordinaire ; petits, ils tiennent à des dizaines de milliers
   DIAG = Math.SQRT2, LEAK_R = 20;
 // Carte courante (remplie par setMap)
@@ -15,13 +17,13 @@ function setMap(m) {
 }
 
 const TYPES = [
-  { id: 'grunt',  name: 'Orc',        hp: 10,   r: 3.4, spd: 62, dmg: 1,  gold: 1, armor: 0 },
-  { id: 'runner', name: 'Coureur',    hp: 7,    r: 3.1, spd: 108, dmg: 1,  gold: 1, armor: 0 },
-  { id: 'shield', name: 'Cuirassé',   hp: 22,   r: 4.0, spd: 54, dmg: 2,  gold: 2, armor: 4 },
-  { id: 'split',  name: 'Bedonnant',  hp: 26,   r: 5.4, spd: 54, dmg: 4,  gold: 2, armor: 0 },
-  { id: 'brute',  name: 'Brute',      hp: 120,  r: 7.5, spd: 46, dmg: 8,  gold: 8, armor: 0 },
-  { id: 'shaman', name: 'Chaman',     hp: 60,   r: 4.8, spd: 54, dmg: 4,  gold: 7, armor: 0 },
-  { id: 'boss',   name: 'Chef de guerre', hp: 1500, r: 19, spd: 34, dmg: 60, gold: 160, armor: 0 },
+  { id: 'grunt',  name: 'Orc',        hp: 10,   r: 3.4, spd: 62,   gold: 1, armor: 0 },
+  { id: 'runner', name: 'Coureur',    hp: 7,    r: 3.1, spd: 108,   gold: 1, armor: 0 },
+  { id: 'shield', name: 'Cuirassé',   hp: 22,   r: 4.0, spd: 54,   gold: 2, armor: 4 },
+  { id: 'split',  name: 'Bedonnant',  hp: 26,   r: 5.4, spd: 54,   gold: 2, armor: 0 },
+  { id: 'brute',  name: 'Brute',      hp: 120,  r: 7.5, spd: 46,   gold: 8, armor: 0 },
+  { id: 'shaman', name: 'Chaman',     hp: 60,   r: 4.8, spd: 54,   gold: 7, armor: 0 },
+  { id: 'boss',   name: 'Chef de guerre', hp: 1500, r: 19, spd: 34,  gold: 160, armor: 0 },
 ];
 
 // Réglages d'équilibrage : résistance des orcs (base, puis croissance par vague jusqu'à 5, 12, et après), prix des canons et des évolutions
@@ -29,7 +31,9 @@ const TYPES = [
 // kill0, kill1 : pièces gagnées en tuant toute une vague ; end0, end1 : prime de fin de vague ; cost : hausse du prix à chaque tour posée
 const BAL = { n: 12.5, hp: .28, g1: 1.1, g2: 1.5, g3: 1.38, late: .26, lvl: .1, cost: .14, up: 80, up1: 1.42, upAll: 1.02, kill0: 200, kill1: 60, end0: 50, end1: 6, start: 1, inv: 1, flow: 28, eco: .5, open: 6,
   // horde : monstres d'une vague à partir de `full` ; kn : ce que gagne un effet de zone à toucher une foule plus dense (exposant)
-  horde: 30000, full: 10, kn: .45, mult: 1.5, hpCap: 4,
+  horde: 30000, full: 10, kn: .45, mult: 1.5,
+  // résistance en plus sur les cartes à goulots, réglée pour que chacune fasse perdre des PV
+  hpCap: { coude: 26, vannes: 3, boucle: 32, losanges: 7, colonnes: 7, coeur: 4 },
   // taille de la horde par carte, réglée sur des parties simulées (tools/regle.js)
   flux: { vallon: .74, terrasses: .31, dunes: .52, marais: .4, citadelle: .39, col: .48, tombes: .38, volcan: .33, cristal: .4, siege: .47, coude: 5, vannes: 2.6, boucle: 5, losanges: 2.5, colonnes: 5.5, coeur: 2.2 } };
 
@@ -73,8 +77,8 @@ class Sim {
     this.solver = { g: 0, n: -1, K: new Float32Array(NC * 9), V: new Int32Array(NC * 9), D: new Float32Array(NC) };
     this.deck = opt.deck || makeDeck(this.rng); this.units = []; this.graves = [];
     this.towers = []; this.shots = []; this.zones = []; this.fx = []; this.pend = []; this.sq = [];
-    this.gold = Math.round(this.L.gold * BAL.start * this.H.gold / 10) * 10; this.walls = []; this.wallAt = new Uint8Array(NC); this.riv = new Uint8Array(NC); this.wx = null; this.wg = this.wr = 1; this.ws = [1, 1, 1]; this.left = CAVES.map(() => [0, 0, 0]); this.maxHp = 300; this.hp = 300; this.wave = 0; this.time = 0; this.tick = 0; this.kills = 0; this.leaks = 0;
-    this.lateT = 0; this.rage = 0; this.zk = 1; this.mid = false; this.breach = 0; this.state = 'build'; this.queue = []; this.spawnRate = 0; this.spawnAcc = 0; this.kinds = 0; this.evo = 0;
+    this.gold = Math.round(this.L.gold * BAL.start * this.H.gold / 10) * 10; this.walls = []; this.wallAt = new Uint8Array(NC); this.riv = new Uint8Array(NC); this.wx = null; this.wg = this.wr = 1; this.ws = [1, 1, 1]; this.left = CAVES.map(() => [0, 0, 0]); this.maxHp = this.hp = this.H.pv; this.tries = this.relances = 0; this.depart = this.avant = null; this.pauses = []; this.wave = 0; this.time = 0; this.tick = 0; this.kills = 0; this.leaks = 0;
+    this.lateT = 0; this.rage = 0; this.zk = 1; this.mid = false; this.state = 'build'; this.queue = []; this.spawnRate = 0; this.spawnAcc = 0; this.kinds = 0; this.evo = 0;
     this.taken = new Set(); this.seen = opt.seen || new Set(); this.tid = 1; this.budget = 0; this.winWave = this.L.waves;
     for (let g = 0; g < GATES.length; g++) { this.solver.g = g; this.solver.n = -1; while (!this.solve(1e9)); } this.solver.g = 0;
     this.travel = Math.max(...CAVES.map(c => Math.min(...this.D.map(D => D[Math.round(c.y / C) * GW + Math.round(c.x / C)])))) / 62;
@@ -84,7 +88,7 @@ class Sim {
     const sh = n => { const a = [...Array(n).keys()]; for (let i = n - 1; i > 0; i--) { const j = Math.floor(ord() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
     this.ordC = sh(CAVES.length); this.ordG = sh(GATES.length);
     const near = this.D.map((D, g) => [D[Math.round(CAVES[this.ordC[0]].y / C) * GW + Math.round(CAVES[this.ordC[0]].x / C)], g]).sort((a, b) => b[0] - a[0]); if (MAP.ring) { const f = near[1][1]; this.ordG.splice(this.ordG.indexOf(f), 1); this.ordG.unshift(f); }   // citadelles : la première porte n'est pas la plus proche
-    this.next = this.genWave(1);
+    this.next = this.genWave(1); this.pause();
   }
 
   // ---------- Champ d'écoulement ----------
@@ -196,11 +200,11 @@ class Sim {
     // chaque monstre a sa grotte dès l'annonce : le joueur sait combien il en sortira, et d'où
     const out = CAVES.map(() => [0, 0, 0]); for (let i = 0; i < q.length; i++) { let c = 0, u = r(); while (c < caves.length - 1 && (u -= caves[c]) > 0) c++; if (!caves[c]) c = caves.findIndex(v => v > 0); out[c][LAY[q[i] >> 3]]++; q[i] |= c << 8; }
     const pay = q.reduce((a, c) => a + TYPES[c & 7].gold * ((c & 7) === 6 ? 1 : m), 0), H = this.H, sky = WX_POOL[this.L.id], wx = w >= H.from && r() < H.wx ? sky[Math.floor(r() * sky.length)] : null;
-    return { w, m, ref: count, out, pay, wx, wxT: 5 + r() * 8, name, q, mix, fams: bazar ? open : [...new Set([first, second])], count: q.length, gates, caves, hp: H.hp * hpL * BAL.hp * (this.L.cap ? BAL.hpCap : 1) * Math.pow(BAL.g1, e - 1) * Math.pow(BAL.g2, Math.max(0, Math.min(e, 12) - 6)) * Math.pow(BAL.g3, Math.max(0, e - 12)) * (1 + BAL.late * Math.max(0, e - 7)), rate: q.length / Math.max(8, count / (12 + count / BAL.flow)) };
+    return { w, m, ref: count, out, pay, wx, wxT: 5 + r() * 8, name, q, mix, fams: bazar ? open : [...new Set([first, second])], count: q.length, gates, caves, hp: H.hp * hpL * BAL.hp * (this.L.cap ? BAL.hpCap[this.L.id] : 1) * Math.pow(BAL.g1, e - 1) * Math.pow(BAL.g2, Math.max(0, Math.min(e, 12) - 6)) * Math.pow(BAL.g3, Math.max(0, e - 12)) * (1 + BAL.late * Math.max(0, e - 7)), rate: q.length / Math.max(8, count / (12 + count / BAL.flow)) };
   }
   startWave() {
     if (this.state !== 'build') return false;
-    const v = this.cur = this.next; this.wave = v.w; this.zk = Math.pow(1 / v.m, BAL.kn); this.queue = v.q.slice(); this.spawnAcc = 0; this.state = 'wave'; this.waveT = 0; this.left = v.out.map(a => [...a]);
+    this.depart = this.photo(); const v = this.cur = this.next; this.wave = v.w; this.zk = Math.pow(1 / v.m, BAL.kn); this.queue = v.q.slice(); this.spawnAcc = 0; this.state = 'wave'; this.waveT = 0; this.left = v.out.map(a => [...a]);
     this.next = this.genWave(v.w + 1); for (const t of this.towers) { t.hands = {}; t.wk = t.kills; } return true;
   }
   // code : rôle (0 à 6) + 8 fois la famille
@@ -246,12 +250,12 @@ class Sim {
     this.shotsStep(dt); this.zonesStep(dt);
     for (const s of this.sq) this.spawn(...s); this.sq.length = 0;
     this.compact();
-    this.breach = Math.max(0, this.breach - dt * .12);
     if (this.hp <= 0 && this.state !== 'over') { this.hp = 0; this.state = 'over'; }
     if (this.state === 'wave' && !this.queue.length && !this.n) {
-      this.state = 'build'; const bonus = Math.round((BAL.end0 + this.wave * BAL.end1) * this.H.gold * this.eco); this.gold += bonus; this.skyEnd(); this.goldFx = 0; this.hp = Math.min(this.maxHp, this.hp + 12); this.shots.length = 0;
+      this.state = 'build'; const bonus = Math.round((BAL.end0 + this.wave * BAL.end1) * this.H.gold * this.eco); this.gold += bonus; this.skyEnd(); this.goldFx = 0; this.hp = Math.min(this.maxHp, this.hp + Math.round(this.maxHp * REGEN)); this.shots.length = 0;
       this.fx.push({ k: 'wave', bonus });
-      this.evo = 1;   // une évolution offerte : le joueur choisit le canon, puis la carte
+      this.evo = 1; this.tries = 0;    // une évolution offerte : le joueur choisit le canon, puis la carte
+      this.pause();
     }
   }
 
@@ -349,8 +353,7 @@ class Sim {
 
   leak(i, g) {
     this.HP[i] = -1; this.leaks++;
-    // une grosse vague fait moins mal par orc : on perd petit à petit, pas d'un coup
-    const boss = this.TY[i] === 6, m = boss ? 1 : this.mass(); this.hp -= this.H.dmg * TYPES[this.TY[i]].dmg * (1 + this.breach) * m * (boss ? 1 : Math.min(1, Math.sqrt(110 / Math.max(110, this.cur ? this.cur.ref : 110)))); this.breach = Math.min(1.2, this.breach + .01 * m);
+    this.hp -= this.TY[i] === 6 ? BOSS_PV : 1;
     this.fx.push({ k: 'leak', x: GATES[g].x, y: GATES[g].y, g });
     if (this.budget > 0) for (const t of this.towers) this.fire(t, 'leak', t.x, t.y, 0, true);
   }
@@ -939,16 +942,22 @@ class Sim {
   }
   skyEnd() { if (!this.wx) return; this.wx = null; this.wg = this.wr = 1; this.ws = [1, 1, 1]; this.refresh(); }
 
-  save() { return { v: 10, hard: this.hard, horde: this.horde, walls: this.walls.map(({ x1, y1, x2, y2, lvl, inv, kills }) => ({ x1, y1, x2, y2, lvl, inv, kills })), combos: this.combos, deck: this.deck, evo: this.evo, level: this.L.id, gold: this.gold, hp: this.hp, maxHp: this.maxHp, wave: this.wave, kills: this.kills, leaks: this.leaks, winWave: this.winWave, ordC: this.ordC, ordG: this.ordG, towers: this.towers.map(({ arme, dir, x, y, lvl, ups, ess, made, goal, medals, fresh, hands, wk, bought, inv, mode, userMode, kills, kw, dealt, sty, arm, pal, dna, skins }) => ({ arme, dir, sty, arm, pal, dna, skins, x, y, lvl, ups, ess, made, goal, medals, fresh, hands, wk, bought, inv, mode, userMode, kills, kw, dealt })) }; }
+  // Relancer une manche perdue : `depart` est l'état au lancement de la vague, `avant` celui du début de la pause, avant les achats, `pauses` les trois derniers
+  pause() { this.avant = this.photo(); this.pauses = [...this.pauses, this.avant].slice(-3); }
+  photo() { return JSON.parse(JSON.stringify(this.save())); }
+  // le château repart avec au moins la moitié de ses PV, puis les trois quarts, puis tous : une manche n'est jamais perdue d'avance
+  relance(s) { const o = JSON.parse(JSON.stringify(s)); o.tries = this.tries + 1; o.relances = this.relances + 1; o.hp = Math.max(s.hp, Math.round(this.maxHp * Math.min(1, .25 + .25 * o.tries))); return o; }
+  save() { return { v: 11, tries: this.tries, relances: this.relances, hard: this.hard, horde: this.horde, walls: this.walls.map(({ x1, y1, x2, y2, lvl, inv, kills }) => ({ x1, y1, x2, y2, lvl, inv, kills })), combos: this.combos, deck: this.deck, evo: this.evo, level: this.L.id, gold: this.gold, hp: this.hp, maxHp: this.maxHp, wave: this.wave, kills: this.kills, leaks: this.leaks, winWave: this.winWave, ordC: this.ordC, ordG: this.ordG, towers: this.towers.map(({ arme, dir, x, y, lvl, ups, ess, made, goal, medals, fresh, hands, wk, bought, inv, mode, userMode, kills, kw, dealt, sty, arm, pal, dna, skins }) => ({ arme, dir, sty, arm, pal, dna, skins, x, y, lvl, ups, ess, made, goal, medals, fresh, hands, wk, bought, inv, mode, userMode, kills, kw, dealt })) }; }
   load(s) {
     if (!(s.v > 3)) { s.deck = null; for (const o of s.towers) o.hands = {}; }   // partie d'avant les nouveaux styles
-    for (const k of ['evo', 'gold', 'hp', 'maxHp', 'wave', 'kills', 'leaks', 'winWave', 'ordC', 'ordG']) this[k] = s[k]; this.next = null; this.combos = s.combos || {}; if (!(s.v > 4)) { this.gold = Math.min(this.gold, 700); this.next = null; } for (const w of s.walls || []) if (s.v > 7) this.addWall(w, w); else this.gold += w.inv || 0; if (!this.next) this.next = this.genWave(this.wave + 1);
+    for (const k of ['evo', 'gold', 'hp', 'maxHp', 'wave', 'kills', 'leaks', 'winWave', 'ordC', 'ordG']) this[k] = s[k]; this.tries = s.tries || 0; this.relances = s.relances || 0; if (!(s.v > 10)) { this.hp = Math.max(1, Math.round(s.hp / s.maxHp * this.H.pv)); this.maxHp = this.H.pv; } this.next = null; this.combos = s.combos || {}; if (!(s.v > 4)) { this.gold = Math.min(this.gold, 700); this.next = null; } for (const w of s.walls || []) if (s.v > 7) this.addWall(w, w); else this.gold += w.inv || 0; if (!this.next) this.next = this.genWave(this.wave + 1);
     if (!(s.v > 9)) for (const [i, o] of s.towers.entries()) {   // les cartes ont changé de forme : chaque tour va sur la place libre la plus proche, sinon elle est remboursée
       const old = this.towers; this.towers = s.towers.slice(0, i).filter(q => q.x !== null); let p = null; for (let d = 0; d < 2400 && !p; d += 20) for (let a = 0, n = 1 + d / 12 | 0; a < n && !p; a++) { const x = o.x + Math.cos(a / n * 6.283) * d, y = o.y + Math.sin(a / n * 6.283) * d; if (this.canPlace(x, y) && (!o.arme || this.aimOk(x, y, o.arme, o.dir))) p = [x, y]; } this.towers = old; if (p) [o.x, o.y] = p; else { o.x = null; this.gold += o.inv || 0; }
     }
     s.towers = s.towers.filter(o => o.x !== null);
     for (const o of s.towers) Object.assign(this.place(o.x, o.y, true, o.arme, o.dir), o, o.sty && !STYLE_LIST.includes(o.sty) ? { sty: STYLE_OLD[o.sty] || STYLE_LIST[0] } : 0); if (s.deck) this.deck = [...makeDeck(this.rng).filter(d => !s.deck.some(o => o.sty === d.sty)), ...s.deck]; this.refresh(); for (const o of s.towers) { const t = this.towers.find(q => q.x === o.x && q.y === o.y); t.mode = o.mode; if (o.kw === undefined) t.kw = o.kills; }
+    this.pauses = []; this.pause();
   }
 }
 
-if (typeof module !== 'undefined') module.exports = { Sim, BAL, makeDeck, TYPES, MODES, setMap, map: () => MAP };
+if (typeof module !== 'undefined') module.exports = { Sim, BAL, BOSS_PV, makeDeck, TYPES, MODES, setMap, map: () => MAP };
