@@ -31,9 +31,9 @@ const TYPES = [
 // kill0, kill1 : pièces gagnées en tuant toute une vague ; end0, end1 : prime de fin de vague ; cost : hausse du prix à chaque tour posée
 const BAL = { n: 12.5, hp: .28, g1: 1.1, g2: 1.5, g3: 1.38, late: .26, lvl: .1, cost: .14, up: 80, up1: 1.42, upAll: 1.02, kill0: 200, kill1: 60, end0: 50, end1: 6, start: 1, inv: 1, flow: 28, eco: .5, open: 6,
   // horde : monstres d'une vague à partir de `full` ; kn : ce que gagne un effet de zone à toucher une foule plus dense (exposant)
-  horde: 30000, full: 10, kn: .45, mult: 1.5,
+  part: .15, gou: 2.5, froid: .12, horde: 30000, full: 10, kn: .45, mult: 1.5,
   // résistance en plus sur les cartes à goulots, réglée pour que chacune fasse perdre des PV
-  hpCap: { coude: 26, vannes: 3, boucle: 32, losanges: 7, colonnes: 7, coeur: 4 },
+  hpCap: { coude: 26, vannes: 2.2, boucle: 32, losanges: 7, colonnes: 7, coeur: 4 },
   // taille de la horde par carte, réglée sur des parties simulées (tools/regle.js)
   flux: { vallon: .74, terrasses: .31, dunes: .52, marais: .4, citadelle: .39, col: .48, tombes: .38, volcan: .33, cristal: .4, siege: .47, coude: 5, vannes: 2.6, boucle: 5, losanges: 2.5, colonnes: 5.5, coeur: 2.2 } };
 
@@ -66,7 +66,7 @@ class Sim {
     const f = () => new Float32Array(MAXN);
     // RX, RY, RG, RF : position, foulée et profil lissés pour l'affichage
     // Orcs (tableaux parallèles) : BU/SL/AC/ST/MK = temps restant feu, givre, acide, étourdi, marqué
-    for (const k of ['X', 'Y', 'VX', 'VY', 'HP', 'MH', 'R', 'AGE', 'FL', 'BU', 'BD', 'SL', 'AC', 'AD', 'ST', 'MK', 'PH', 'SP', 'FE', 'PE', 'UP', 'RX', 'RY', 'RG', 'RF', 'EG']) this[k] = f();
+    for (const k of ['X', 'Y', 'VX', 'VY', 'HP', 'MH', 'R', 'AGE', 'FL', 'BU', 'BD', 'SL', 'AC', 'AD', 'ST', 'MK', 'PH', 'SP', 'FE', 'PE', 'UP', 'RX', 'RY', 'RG', 'RF', 'EG', 'NG']) this[k] = f();
     this.FM = new Uint8Array(MAXN);   // famille du monstre
     this.combos = {}; this.rxAt = {};
     this.TY = new Uint8Array(MAXN); this.GA = new Uint8Array(MAXN); this.SRC = new Int16Array(MAXN); this.UID = new Int32Array(MAXN);
@@ -80,7 +80,7 @@ class Sim {
     this.gold = Math.round(this.L.gold * BAL.start * this.H.gold / 10) * 10; this.walls = []; this.wallAt = new Uint8Array(NC); this.riv = new Uint8Array(NC); this.wx = null; this.wg = this.wr = 1; this.ws = [1, 1, 1]; this.left = CAVES.map(() => [0, 0, 0]); this.maxHp = this.hp = this.H.pv; this.tries = this.relances = 0; this.depart = this.avant = null; this.pauses = []; this.wave = 0; this.time = 0; this.tick = 0; this.kills = 0; this.leaks = 0;
     this.lateT = 0; this.rage = 0; this.zk = 1; this.mid = false; this.state = 'build'; this.queue = []; this.spawnRate = 0; this.spawnAcc = 0; this.kinds = 0; this.evo = 0;
     this.taken = new Set(); this.seen = opt.seen || new Set(); this.tid = 1; this.budget = 0; this.winWave = this.L.waves;
-    for (let g = 0; g < GATES.length; g++) { this.solver.g = g; this.solver.n = -1; while (!this.solve(1e9)); } this.solver.g = 0;
+    for (let g = 0; g < GATES.length; g++) { this.solver.g = g; this.solver.n = -1; while (!this.solve(1e9)); } this.solver.g = 0; this.libre = { D: this.D.map(a => a.slice()), FX: this.FX.map(a => a.slice()), FY: this.FY.map(a => a.slice()), FS: this.FS.map(a => a.slice()) };   // le courant sans rivière : ceux qui nagent le suivent toujours
     this.travel = Math.max(...CAVES.map(c => Math.min(...this.D.map(D => D[Math.round(c.y / C) * GW + Math.round(c.x / C)])))) / 62;
     this.pace = Math.min(1.6, Math.max(1, this.travel / 38)); this.travel /= this.pace;   // grandes cartes : la horde court plus vite
     // les vagues dépendent seulement de la carte, de la difficulté et du numéro de horde : on peut les apprendre d'un essai à l'autre
@@ -205,14 +205,14 @@ class Sim {
   startWave() {
     if (this.state !== 'build') return false;
     this.depart = this.photo(); const v = this.cur = this.next; this.wave = v.w; this.zk = Math.pow(1 / v.m, BAL.kn); this.queue = v.q.slice(); this.spawnAcc = 0; this.state = 'wave'; this.waveT = 0; this.left = v.out.map(a => [...a]);
-    this.next = this.genWave(v.w + 1); for (const t of this.towers) { t.hands = {}; t.wk = t.kills; } return true;
+    this.next = this.genWave(v.w + 1); for (const t of this.towers) { t.hands = {}; t.wk = t.kills; t.part = 0; } return true;
   }
   // code : rôle (0 à 6) + 8 fois la famille
   spawn(code, x, y, gate, hpm, age = 0) {
     if (this.n >= MAXN) return -1;
     code &= 255; const i = this.n++, ty = code & 7, F = FAMS[code >> 3], T = TYPES[ty]; this.FM[i] = code >> 3; this.UP[i] = this.RG[i] = 0; this.RX[i] = x; this.RY[i] = y; this.RF[i] = GATES[gate].x > x ? 1 : -1;
     this.X[i] = x; this.Y[i] = y; this.VX[i] = this.VY[i] = 0; this.FE[i] = this.PE[i] = 0; this.TY[i] = ty; this.GA[i] = gate; this.R[i] = ty === 6 ? T.r : T.r * KR;
-    this.HP[i] = this.MH[i] = T.hp * F.hp * hpm; this.AGE[i] = age; this.EG[i] = 0; this.PH[i] = this.rng() * 6.283; this.SP[i] = T.spd * F.spd * this.pace * (.88 + this.rng() * .24);
+    this.HP[i] = this.MH[i] = T.hp * F.hp * hpm; this.AGE[i] = age; this.EG[i] = 0; this.NG[i] = this.rng() < WALL.nage ? 1 : 0; this.PH[i] = this.rng() * 6.283; this.SP[i] = T.spd * F.spd * this.pace * (.88 + this.rng() * .24);
     this.FL[i] = this.BU[i] = this.BD[i] = this.SL[i] = this.AC[i] = this.AD[i] = this.ST[i] = this.MK[i] = 0; this.SRC[i] = -1; this.UID[i] = this.uid++;
     return i;
   }
@@ -246,7 +246,7 @@ class Sim {
   stepB() {
     const dt = DT; this.bodies(); this.status(dt);
     this.wallsStep(dt); this.skyStep(dt);
-    for (const t of this.towers) this.towerStep(t, dt); this.unitsStep(dt);
+    for (const t of this.towers) { const a = this.allure(t); if (a < .75 && this.tick % 14 === t.id % 14) this.fx.push({ k: 'chaud', x: t.x, y: t.y - 34, a }); this.towerStep(t, dt * a); } this.unitsStep(dt);
     this.shotsStep(dt); this.zonesStep(dt);
     for (const s of this.sq) this.spawn(...s); this.sq.length = 0;
     this.compact();
@@ -281,23 +281,23 @@ class Sim {
   }
 
   flowStep(dt) {
-    const { UP } = this, { X, Y, VX, VY, R, TY, GA, AGE, SL, ST, SP, PH, FE, PE, EG, FM, cell, cs, ord, rho, gvx, gvy, cnt, n } = this;
-    const FXs = this.FX, FYs = this.FY, t = this.time, FSs = this.FS, { svx, svy, scn } = this, P = v => v * .3 + (v > .5 ? v - .5 : 0);   // même clairsemée, la foule s'étale ; serrée, elle pousse
+    const { UP } = this, { X, Y, VX, VY, R, TY, GA, AGE, SL, ST, SP, PH, FE, PE, EG, NG, FM, cell, cs, ord, rho, gvx, gvy, cnt, n } = this;
+    const L0 = this.libre, eau = this.walls.length > 0, riv = this.riv, t = this.time, { svx, svy, scn } = this, P = v => v * .3 + (v > .5 ? v - .5 : 0);   // même clairsemée, la foule s'étale ; serrée, elle pousse
     // remous : ils dépendent du lieu et de l'heure, des voisins tournent donc ensemble ; calculés par carreaux de 40 px
     const EW = (GW >> 2) + 2, EH = (GH >> 2) + 2, ed = this.ed || (this.ed = new Float32Array(EW * EH)); for (let y = 0; y < EH; y++) for (let x = 0; x < EW; x++) { const X = x * 4 * C, Y = y * 4 * C; ed[y * EW + x] = .34 * Math.sin(X * .0105 + t * .55 + 1.6 * Math.sin(Y * .0125 - t * .33)); }
     for (let i = 0; i < n; i++) {
       const x = X[i], y = Y[i], c = cell[i], g = GA[i], big = TY[i] === 6, lay = LAY[FM[i]], fly = lay > 0; AGE[i] += dt;
       let gx = x / C, gy = y / C; gx = gx < 0 ? 0 : gx > GW - 1.001 ? GW - 1.001 : gx; gy = gy < 0 ? 0 : gy > GH - 1.001 ? GH - 1.001 : gy;
-      const ix = gx | 0, iy = gy | 0, ux = gx - ix, uy = gy - iy, k = iy * GW + ix, w0 = (1 - ux) * (1 - uy), w1 = ux * (1 - uy), w2 = (1 - ux) * uy, w3 = ux * uy, A = FXs[g], B = FYs[g];
+      const ix = gx | 0, iy = gy | 0, ux = gx - ix, uy = gy - iy, k = iy * GW + ix, w0 = (1 - ux) * (1 - uy), w1 = ux * (1 - uy), w2 = (1 - ux) * uy, w3 = ux * uy, V = eau && NG[i] ? L0 : this, A = V.FX[g], B = V.FY[g];
       let fx = A[k] * w0 + A[k + 1] * w1 + A[k + GW] * w2 + A[k + GW + 1] * w3, fy = B[k] * w0 + B[k + 1] * w1 + B[k + GW] * w2 + B[k + GW + 1] * w3;
       const qx = gx * .25, qy = gy * .25, jx = qx | 0, jy = qy | 0, hx = qx - jx, hy = qy - jy, e = jy * EW + jx, a = (ed[e] * (1 - hx) + ed[e + 1] * hx) * (1 - hy) + (ed[e + EW] * (1 - hx) + ed[e + EW + 1] * hx) * hy + (fly ? .22 * Math.sin(t * .7 + PH[i]) : 0), ca = 1 - a * a * .5, sa = a - a * a * a / 6; const tx = fx * ca - fy * sa; fy = fx * sa + fy * ca; fx = tx;
       // un isolé arrêté dans une eau morte reprend quelques secondes le chemin le plus court
       if (EG[i] < 0) {
-        EG[i] = Math.min(0, EG[i] + dt); const D = this.D[g]; let b = D[c], q = -1;
+        EG[i] = Math.min(0, EG[i] + dt); const D = V.D[g]; let b = D[c], q = -1;
         for (let j = 0; j < 8; j++) { const e = c + NBY[j] * GW + NBX[j]; if (e >= 0 && e < NC && D[e] < b) { b = D[e]; q = j; } }
         if (q >= 0) { const l = q > 3 ? DIAG : 1; fx = NBX[q] / l; fy = NBY[q] / l; }
       } else if (ST[i] > 0 || VX[i] * VX[i] + VY[i] * VY[i] > 36) EG[i] = 0; else if ((EG[i] += dt) > 1.2) EG[i] = -3;
-      if (FE[i] > 0) { FE[i] -= dt; if (this.rage < .6 && (!big || FE[i] < .4)) { fx *= -1; fy *= -1; } } let s = SP[i] * this.ws[lay] * FSs[g][c]; if (SL[i] > 0) s *= big ? .75 : .42 + .58 * this.rage; if (ST[i] > 0) s *= this.rage * .8; s *= 1 + this.rage;
+      if (FE[i] > 0) { FE[i] -= dt; if (this.rage < .6 && (!big || FE[i] < .4)) { fx *= -1; fy *= -1; } } let s = SP[i] * this.ws[lay] * V.FS[g][c]; if (eau && riv[c]) s *= .45; if (SL[i] > 0) s *= big ? .75 : .42 + .58 * this.rage; if (ST[i] > 0) s *= this.rage * .8; s *= 1 + this.rage;
       let ax = (fx * s - VX[i]) * 2.6, ay = (fy * s - VY[i]) * 2.6;
       // pression : la foule s'écoule des zones denses vers les zones vides
       if (!big && !fly && c > GW && c < NC - GW) {
@@ -341,7 +341,7 @@ class Sim {
     for (let k = 0; k < n; k++) { const i = ord[k]; X[i] = sx[k]; Y[i] = sy[k]; VX[i] = su[k]; VY[i] = sv[k]; }
     // murs + portes
     for (let i = 0; i < n; i++) {
-      const x = X[i], y = Y[i], m = Math.min(R[i], 7), s = SDF[cell[i]] > 40 ? 99 : bil(SDF, x, y); if (this.wallAt[cell[i]]) this.wallPush(i);
+      const x = X[i], y = Y[i], m = Math.min(R[i], 7), s = SDF[cell[i]] > 40 ? 99 : bil(SDF, x, y); if (this.wallAt[cell[i]] && !this.NG[i]) this.wallPush(i);
       if (s < m) {
         let nx = bil(SDF, x + 4, y) - bil(SDF, x - 4, y), ny = bil(SDF, x, y + 4) - bil(SDF, x, y - 4); const l = Math.hypot(nx, ny) || 1; nx /= l; ny /= l;
         const p = Math.min(m - s, 6); X[i] += nx * p; Y[i] += ny * p;
@@ -429,7 +429,7 @@ class Sim {
     const fm = this.FM[i]; const rise = (fm === MORT ? .2 : 0) + (this.wx && WEATHER[this.wx.k].rise || 0); if (rise && this.AGE[i] > 1 && ty < 5 && this.PE[i] <= 0 && this.rng() < rise) { this.sq.push([ty === 3 ? fm * 8 : ty + fm * 8, x, y, this.GA[i], this.cur ? this.cur.hp * .5 : 1, .5]); this.fx.push({ k: 'rise', x, y }); }
     if (ty === 3) for (let k = 0; k < 4; k++) this.sq.push([fm * 8, x + (this.rng() - .5) * 7, y + (this.rng() - .5) * 7, this.GA[i], this.cur ? this.cur.hp * .8 : 1, 1]);
     if (this.units.length && this.graves.length < 6) this.graves.push([x, y]);
-    const m = ty === 6 ? 1 : this.mass(); if (!t) return; t.kills++; t.kw += m; if (t.kw >= t.goal) { t.goal = t.goal * 3 + 100; t.medals++; this.fx.push({ k: 'medal', x: t.x, y: t.y }); }
+    const m = ty === 6 ? 1 : this.mass(); if (!t) return; t.kills++; t.kw += m; t.part += m / (this.cur ? this.cur.ref : 1); if (t.kw >= t.goal) { t.goal = t.goal * 3 + 100; t.medals++; this.fx.push({ k: 'medal', x: t.x, y: t.y }); }
     const d = depth === 9 ? 0 : depth;
     if (d > 1) return;
     this.fire(t, 'kill', x, y, d, 0, m);
@@ -455,7 +455,7 @@ class Sim {
     for (let k = 0; k < n; k++) ord[k] = k;
   }
   compact() {
-    const F = this.fields || (this.fields = [this.X, this.Y, this.VX, this.VY, this.HP, this.MH, this.R, this.AGE, this.FL, this.BU, this.BD, this.SL, this.AC, this.AD, this.ST, this.MK, this.PH, this.SP, this.FE, this.PE, this.UP, this.RX, this.RY, this.RG, this.RF, this.EG, this.FM, this.TY, this.GA, this.SRC, this.UID]);
+    const F = this.fields || (this.fields = [this.X, this.Y, this.VX, this.VY, this.HP, this.MH, this.R, this.AGE, this.FL, this.BU, this.BD, this.SL, this.AC, this.AD, this.ST, this.MK, this.PH, this.SP, this.FE, this.PE, this.UP, this.RX, this.RY, this.RG, this.RF, this.EG, this.NG, this.FM, this.TY, this.GA, this.SRC, this.UID]);
     for (let i = 0; i < this.n;) if (this.HP[i] <= 0) { const l = --this.n; if (l !== i) for (const a of F) a[i] = a[l]; } else i++;
   }
 
@@ -480,7 +480,7 @@ class Sim {
   place(x, y, free, arme, dir) {
     if (!this.L.cap || !ARMES[arme] || !ARMES[arme].form) arme = null; const A = arme && ARMES[arme], c = this.cost(arme); if (A && dir === undefined) dir = this.face(x, y); if (!free && A && !this.aimOk(x, y, arme, dir)) return null; if (!free && (this.gold < c || !this.canPlace(x, y))) return null;
     if (!free) this.gold -= c;
-    const t = { id: this.tid++, arme, dir: dir || 0, sty: A ? A.sty : null, skins: [], pal: 0, dna: Math.floor(this.rng() * 1e9), x, y, room: roomAt(x, y), form: 'boulet', high: highAt(x, y), lvl: 1, ups: [], ess: [], made: [], goal: 200, kw: 0, medals: 0, bought: 0, hands: {}, inv: c, ang: 0, cd: .2, mode: 'first', kills: 0, dealt: 0, shotN: 0, frz: 0, timers: {}, anim: 0, neigh: 0, tcond: [], dcond: [], procs: {} };
+    const t = { id: this.tid++, arme, dir: dir || 0, sty: A ? A.sty : null, skins: [], pal: 0, dna: Math.floor(this.rng() * 1e9), x, y, room: roomAt(x, y), form: 'boulet', high: highAt(x, y), lvl: 1, ups: [], ess: [], made: [], goal: 200, kw: 0, part: 0, medals: 0, bought: 0, hands: {}, inv: c, ang: 0, cd: .2, mode: 'first', kills: 0, dealt: 0, shotN: 0, frz: 0, timers: {}, anim: 0, neigh: 0, tcond: [], dcond: [], procs: {} };
     this.towers.push(t); this.refresh(); return t;
   }
   sell(t) { this.gold += Math.round(t.inv * .7); this.towers.splice(this.towers.indexOf(t), 1); this.refresh(); }
@@ -551,6 +551,9 @@ class Sim {
     };
     st.splash = (B.splash || 30) * (1 + S.splash) * Math.sqrt(st.area); t.rays = B.kind === 'laser' ? this.beams(t) : null;
   }
+  // Surchauffe : une tour a une part de la vague qu'elle peut abattre à pleine cadence (large au début, `BAL.part` ensuite). Au-delà, elle ralentit jusqu'à `BAL.froid`.
+  quota() { return Math.max(this.L.cap ? BAL.gou / this.L.cap : BAL.part, 1 / (1 + .5 * Math.max(1, this.wave))); }
+  allure(t) { const s = t.part / this.quota(); return s <= 1 || this.state !== 'wave' ? 1 : Math.max(BAL.froid, 1 - (s - 1) * 1.6); }
   dyn(t, stat) { let m = 1; for (const c of t.dcond) if (c.stat === stat) m += CONDS[c.id].f(t, this) * c.v; return m > 2.2 ? 2.2 + (m - 2.2) * .35 : m; }
 
   target(t, range, not) {
@@ -858,7 +861,7 @@ class Sim {
 
   // ---------- Obstacle : une rivière maudite, qui arrête les trois couches ----------
   // Elle se trace d'un point à un autre ; trop longue, elle s'arrête à la longueur maximale.
-  wallCap() { return (this.L.cap ? 1 : WALL.max) + (this.wave >= 9 ? 1 : 0) + (this.wave >= 18 ? 1 : 0) + (MAP.w * MAP.h > 7e6 ? 1 : 0); }
+  wallCap() { return (this.L.cap ? 1 : WALL.max) + (this.wave >= 9 ? 1 : 0) + (MAP.w * MAP.h > 7e6 ? 1 : 0); }
   wallIsFull() { return this.walls.length >= this.wallCap(); }
   wallNear(x1, y1, x2, y2) { const W = { x1, y1, x2, y2, L: Math.hypot(x2 - x1, y2 - y1) || 1 }; return GATES.some(g => this.wallDist(W, g.x, g.y)[0] < 95) || CAVES.some(c => this.wallDist(W, c.x, c.y)[0] < 260) ? 'Trop près d’une grotte ou d’une porte' : ''; }
   wallStart(x, y) { return this.wallIsFull() ? this.wallFull() : x < 40 || y < 40 || x > MAP.w - 40 || y > MAP.h - 40 ? 'Trop près du bord' : this.wallNear(x, y, x, y); }

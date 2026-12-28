@@ -4,8 +4,8 @@
 const HARD = [
   { id: 'facile',    nm: 'Facile',    c: '#5da23c', hp: .7, n: .7, pv: 6000, gold: 1.3, info: 2, wx: 0,   from: 99, tx: 'Horde réduite, temps calme. Tu vois par où passe chaque vague.' },
   { id: 'normal',    nm: 'Normal',    c: '#3f8fd0', hp: 1,   n: 1,   pv: 5000,  gold: 1,    info: 1, wx: .35, from: 7,  tx: 'Tu sais d’où sort la horde et combien, pas par où elle passe. Un peu de météo.' },
-  { id: 'difficile', nm: 'Difficile', c: '#dd8420', hp: 1.35, n: 1.25, pv: 4000, gold: .87, info: 0, wx: .7,  from: 4,  tx: 'Aucune annonce. Les vagues sont les mêmes à chaque essai : apprends-les par cœur.' },
-  { id: 'cauchemar', nm: 'Cauchemar', c: '#c8351f', hp: 1.8, n: 1.5, pv: 3500, gold: .76,  info: 0, wx: 1,   from: 2,  tx: 'Aucune annonce, monstres très durs et une catastrophe à chaque vague.' },
+  { id: 'difficile', nm: 'Difficile', c: '#dd8420', hp: 1.8, n: 1.25, pv: 4000, gold: .87, info: 0, wx: .7,  from: 4,  tx: 'Aucune annonce. Les vagues sont les mêmes à chaque essai : apprends-les par cœur.' },
+  { id: 'cauchemar', nm: 'Cauchemar', c: '#c8351f', hp: 3.2, n: 1.5, pv: 3500, gold: .76,  info: 0, wx: 1,   from: 2,  tx: 'Aucune annonce, monstres très durs et une catastrophe à chaque vague.' },
 ];
 // s : durée ; range, rate : portée et cadence des tours ; spd : vitesse des monstres au sol, volants, souterrains ; per : secondes entre deux coups du ciel
 const WEATHER = {
@@ -22,6 +22,6 @@ const WEATHER = {
 const WX_POOL = { vallon: ['orage', 'vent'], terrasses: ['vent', 'orage', 'brume'], dunes: ['sable', 'seisme'], marais: ['crue', 'brume'], citadelle: ['orage', 'seisme'], col: ['blizzard', 'vent'], tombes: ['lune', 'brume', 'seisme'], volcan: ['meteores', 'seisme'], cristal: ['orage', 'lune', 'vent'], siege: Object.keys(WEATHER), coude: ['orage', 'vent'], vannes: ['blizzard', 'vent'], boucle: ['sable', 'seisme'], losanges: ['vent', 'orage', 'brume'], colonnes: ['meteores', 'seisme'], coeur: ['lune', 'brume', 'orage'] };
 // Trois couches : 0 au sol, 1 dans les airs, 2 sous terre. Chaque obstacle n'arrête que la sienne.
 const LAYERS = [{ nm: 'au sol', c: '#ffa04a', key: '1' }, { nm: 'volants', c: '#7fdcff', key: '2' }, { nm: 'sous terre', c: '#d6a06a', key: '3' }];
-// L'obstacle : un seul, qui arrête tout le monde. cost : prix pour la longueur ref ; len : longueur maximale ; max : nombre au départ (+1 aux vagues 10 et 19, +1 sur les très grandes cartes)
-const WALL = { nm: 'Rivière maudite', c: '#5cc8d8', cost: 110, ref: 190, len: 270, max: 3, lv: ['Rivière maudite', 'Rivière d’orage', 'Repaire du ver'], tx: 'Creuse d’un point à un autre. L’eau arrête ceux qui marchent, la brume ceux qui volent, le ver ceux qui creusent : toute la horde change de route.', up: ['', 'Les berges boueuses ralentissent la horde et la foudre frappe le plus costaud.', 'Le ver géant sort de l’eau pour dévorer les monstres et déterrer les fouisseurs.'], bolt: [0, 0, 1.7, 1.1], bite: 2.6 };
+// L'obstacle : un seul, qui arrête tout le monde. cost : prix pour la longueur ref ; len : longueur maximale ; max : nombre au départ (+1 à la vague 10, +1 sur les très grandes cartes) ; nage : part de la horde qui traverse quand même, au ralenti, par son chemin naturel
+const WALL = { nm: 'Rivière maudite', c: '#5cc8d8', cost: 110, ref: 150, len: 200, max: 2, nage: .35, lv: ['Rivière maudite', 'Rivière d’orage', 'Repaire du ver'], tx: 'Creuse d’un point à un autre. L’eau arrête ceux qui marchent, la brume ceux qui volent, le ver ceux qui creusent : la plupart changent de route, mais un tiers de la horde traverse à la nage.', up: ['', 'Les berges boueuses ralentissent la horde et la foudre frappe le plus costaud.', 'Le ver géant sort de l’eau pour dévorer les monstres et déterrer les fouisseurs.'], bolt: [0, 0, 1.7, 1.1], bite: 2.6 };
 if (typeof module !== 'undefined') module.exports = { HARD, WEATHER, WX_POOL, LAYERS, WALL };
