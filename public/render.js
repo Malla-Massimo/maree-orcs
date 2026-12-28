@@ -83,7 +83,7 @@ void main(){ vec2 q=l; float ph=f.x,am=f.y;
       const G = this.ground, was = G.map, gl = this.gl; G.set(map); const names = G.big.map(b => b[0]), go = () => {
         G.set(map); this.bigs(() => {
           const w = W * 2, h = Math.round(w * map.h / map.w), t = this.tex(null, w, h), cam = { x: map.w / 2, y: map.h / 2, z: w / map.w }; gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); gl.viewport(0, 0, w, h);
-          this.wide(); const rv = G.riv; G.riv = []; G.draw(cam, w, h, -1); G.riv = rv; gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); this.view(cam.x, cam.y, cam.z, w, h, -1); this.carpet([]); G.cliffs(cam, w, h, -1); this.view(cam.x, cam.y, cam.z, w, h, -1); this.scenery(-1e9, 1e9, []);
+          this.wide(); const rv = G.riv; G.riv = []; G.draw(cam, w, h, -1); G.riv = rv; gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); this.view(cam.x, cam.y, cam.z, w, h, -1); this.carpet([]); G.cliffs(cam, w, h, -1); this.view(cam.x, cam.y, cam.z, w, h, -1); this.roches(); this.scenery(-1e9, 1e9, []);
           const px = new Uint8ClampedArray(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteTexture(t); for (let i = 3; i < px.length; i += 4) px[i] = 255;
           const a = mkCv(w, h); a.getContext('2d').putImageData(new ImageData(px, w, h), 0, 0); const b = mkCv(W, h >> 1), c = b.getContext('2d'); c.imageSmoothingQuality = 'high'; c.drawImage(a, 0, 0, b.width, b.height); if (was) G.set(was); ok(b);
         });
@@ -95,6 +95,13 @@ void main(){ vec2 q=l; float ph=f.x,am=f.y;
     const D = this.ground.deco, B = this.ground.big.map(b => ({ y: b[2] + (b[0][0] === 'c' ? 190 : 0), f: () => { this.flush(this.atlas); const t = this.bigT[b[0]]; if (!t) return; const w = b[4] ? -b.w : b.w; this.gy = b[2] + (b[0][0] === 'c' ? 60 : 0); this.gt = b.h * .2; this.q(FULL, b[1] + (.5 - b.ax) * w, b[2] + (.5 - b.ay) * b.h, w, b.h, 0, 0, 0, 0, 0, 1, 0); this.gy = NaN; this.flush(t); } }));
     const L = [...B, ...T].sort((a, b) => a.y - b.y); let k = 0, i = 0, e = D.length; while (i < e) { const m = i + e >> 1; if (D[m][2] < y0 - 30) i = m + 1; else e = m; }
     for (; i < D.length; i++) { const d = D[i]; if (d[2] > y1 + 190) break; while (k < L.length && L[k].y <= d[2]) L[k++].f(); if (!d.hid) this.prop(d); } while (k < L.length) L[k++].f(); this.flush(this.atlas);
+  }
+  // rochers des terrasses, sous la horde : ils prennent la lumière et projettent leur ombre comme les arbres
+  roches() {
+    const G = this.ground, m = this.rt ? RT_M : 0, X0 = this.x0 - m - 70, X1 = this.x1 + m + 70, Y0 = this.y0 - m, Y1 = this.y1 + m + 90, L = G.roc, seen = d => d[2] > Y0 && d[2] < Y1 && d[1] > X0 && d[1] < X1;
+    for (const d of L) if (seen(d)) { const s = SPR.deco.s[d[0]], w = d[3] * s[2] / s[3]; this.sp('shadow', d[1], d[2] + d[5] * .6 + 1, w * 1.12, d[5] * 1.5 + 5, 0, '#000000', .42); }
+    for (const d of L) if (seen(d)) { const s = SPR.deco.s[d[0]], h = d[3], w = h * s[2] / s[3] * (d[4] ? -1 : 1); this.gy = d[2] + d[5] * .5; this.gt = d[5]; this.q(this.S[d[0]], d[1] + (.5 - s[4]) * w, d[2] + (.5 - s[5]) * h, w, h, 0, 0, 0, 0, 0, 1, 0); } this.gy = NaN;
+    for (const d of G.brins) if (seen(d)) this.prop(d); this.flush(this.atlas);
   }
   // un élément du décor, avec son ombre et le vent
   prop(d) {
@@ -255,7 +262,7 @@ void main(){ vec2 q=l; float ph=f.x,am=f.y;
     const x0 = this.x0 = cx - cv.width / 2 / z, x1 = this.x1 = cx + cv.width / 2 / z, y0 = this.y0 = cy - cv.height / 2 / z, y1 = this.y1 = cy + cv.height / 2 / z;
     const layer = (T, w, h, ox = 0) => { this.q(FULL, w / 2 + ox, h / 2 + ox, w, h, 0, 0, 0, 0, 0, 1, 0); this.flush(T); }, gr = this.ground;
     gr.time = this.clock; gr.sun = sun.dir; gr.skyC = [.45 + sun.c[0] * .3, .55 + sun.c[1] * .3, .66 + sun.c[2] * .28]; gr.rivers(sim.walls, this.clock);
-    gr.draw(this.cam2 = { x: cx, y: cy, z }, cv.width, cv.height, 1); this.view(cx, cy, z, cv.width, cv.height, 1); if (ui.placing) layer(this.zoneT, M.gw * M.c, M.gh * M.c, -M.c / 2); layer(this.dec, M.w, M.h); this.carpet(sim.walls); gr.cliffs(this.cam2, cv.width, cv.height, 1); this.view(cx, cy, z, cv.width, cv.height, 1);
+    gr.draw(this.cam2 = { x: cx, y: cy, z }, cv.width, cv.height, 1); this.view(cx, cy, z, cv.width, cv.height, 1); if (ui.placing) layer(this.zoneT, M.gw * M.c, M.gh * M.c, -M.c / 2); layer(this.dec, M.w, M.h); this.carpet(sim.walls); gr.cliffs(this.cam2, cv.width, cv.height, 1); this.view(cx, cy, z, cv.width, cv.height, 1); this.roches();
     this.under = []; this.over = []; const extra = []; for (const w of sim.walls) this.wall(w, extra, ui, dt, sim);
     if (ui.paths) this.paths(ui.paths);
     this.zoneL = sim.zones; for (const o of sim.zones) if (o.x + o.r * 3 > x0 && o.x - o.r * 3 < x1 && o.y + o.r * 3 > y0 && o.y - o.r * 3 < y1) this.zone(o, t); if (ui.placing) for (const c of M.caves) for (const [d, a] of [[2, .75], [1.96, .3]]) this.sp('range', c.x, c.y, M.safe * d, M.safe * d, 0, '#ff3b2e', a); if (ui.placing) for (const w of sim.towers) this.sp('range', w.x, w.y, cannonZone(w) * 2, cannonZone(w) * 2, 0, '#ff5a3a', .5);
@@ -440,7 +447,7 @@ void main(){ vec2 q=l; float ph=f.x,am=f.y;
     const m = 200; if (Math.max(w.x1, w.x2) + m < this.x0 || Math.min(w.x1, w.x2) - m > this.x1 || Math.max(w.y1, w.y2) + m < this.y0 || Math.min(w.y1, w.y2) - m > this.y1) return; const sel = ui.wall === w, pulse = .55 + Math.sin(this.clock * 4) * .15;
     if (w.bk === undefined) {   // roseaux et pierres sur les berges
       const r = seeded(Math.round(w.x1 * 31 + w.y2 * 7)), L = this.ground.look, veg = [..._hx(L.veg[0]), L.veg[1] * .8], nx = -(w.y2 - w.y1) / w.L, ny = (w.x2 - w.x1) / w.L; w.bk = [];
-      for (let d = 6; d < w.L - 4; d += 6.5) for (const e of [-1, 1]) { const v = r(), o = e * (24 + r() * 11), x = w.x1 + (w.x2 - w.x1) * d / w.L + nx * o, y = w.y1 + (w.y2 - w.y1) * d / w.L + ny * o; if (v < .24) w.bk.push([(L.veg[1] < .3 ? ['roc_a', 'roc_b', 'roc_c', 'roc_g', 'roc_h'] : ['roc_b', 'roc_d', 'roc_h'])[r() * 3 | 0], x, y, 6 + r() * 9, r() < .5, 0, L.veg[1] < .3 ? null : [..._hx(L.cl[0]), L.cl[1]], d]); else if (v < .62 && !L.lave) w.bk.push(['touffe_' + (r() * 4 | 0), x, y, 11 + r() * 9, r() < .5, 1, veg, d]); }
+      for (let d = 6; d < w.L - 4; d += 6.5) for (const e of [-1, 1]) { const v = r(), o = e * (24 + r() * 11), x = w.x1 + (w.x2 - w.x1) * d / w.L + nx * o, y = w.y1 + (w.y2 - w.y1) * d / w.L + ny * o; if (v < .24) w.bk.push(['N' + L.rock + '_' + (1 + r() * 3 | 0), x, y, 7 + r() * 10, r() < .5, 0, null, d]); else if (v < .62 && !L.lave) w.bk.push(['touffe_' + (r() * 4 | 0), x, y, 11 + r() * 9, r() < .5, 1, veg, d]); }
       w.bk.sort((a, b) => a[2] - b[2]);
     }
     const R = this.ground.riv.find(q => q.w === w), dig = R ? R.i[1] : 1; for (const d of w.bk) if (d[7] / w.L < dig) this.prop(d);
