@@ -96,18 +96,15 @@ void main(){ vec2 q=l; float ph=f.x,am=f.y;
     const L = [...B, ...T].sort((a, b) => a.y - b.y); let k = 0, i = 0, e = D.length; while (i < e) { const m = i + e >> 1; if (D[m][2] < y0 - 30) i = m + 1; else e = m; }
     for (; i < D.length; i++) { const d = D[i]; if (d[2] > y1 + 190) break; while (k < L.length && L[k].y <= d[2]) L[k++].f(); if (!d.hid) this.prop(d); } while (k < L.length) L[k++].f(); this.flush(this.atlas);
   }
-  // rochers des terrasses, sous la horde : ils prennent la lumière et projettent leur ombre comme les arbres
+  // herbes, fougères et fleurs des bords, par-dessus la falaise et sous la horde
   roches() {
-    const G = this.ground, m = this.rt ? RT_M : 0, X0 = this.x0 - m - 70, X1 = this.x1 + m + 70, Y0 = this.y0 - m, Y1 = this.y1 + m + 90, L = G.roc, seen = d => d[2] > Y0 && d[2] < Y1 && d[1] > X0 && d[1] < X1;
-    for (const d of L) if (seen(d)) { const s = SPR.deco.s[d[0]], w = d[3] * s[2] / s[3]; this.sp('shadow', d[1], d[2] + d[5] * .6 + 1, w * 1.12, d[5] * 1.5 + 5, 0, '#000000', .42); }
-    for (const d of L) if (seen(d)) { const s = SPR.deco.s[d[0]], h = d[3], w = h * s[2] / s[3] * (d[4] ? -1 : 1); this.gy = d[2] + d[5] * .5; this.gt = d[5]; this.q(this.S[d[0]], d[1] + (.5 - s[4]) * w, d[2] + (.5 - s[5]) * h, w, h, 0, 0, 0, 0, 0, 1, 0); } this.gy = NaN;
-    for (const d of G.brins) if (seen(d)) this.prop(d); this.flush(this.atlas);
+    for (const d of this.ground.brins) if (d[2] > this.y0 - 40 && d[2] < this.y1 + 40 && d[1] > this.x0 - 40 && d[1] < this.x1 + 40) this.prop(d); this.flush(this.atlas);
   }
   // un élément du décor, avec son ombre et le vent
   prop(d) {
     const s = SPR.deco.s[d[0]], h = d[3], w = h * s[2] / s[3], u = d[4] ? -w : w, v = d[6], big = h > 30 || d[5] ? 0 : 1; if (d[1] + w * 1.6 < this.x0 || d[1] - w * 1.6 > this.x1) return;
     if (!d[5]) { this.sp('shadow', d[1] + w * .05, d[2] + 1, w * (h > 70 ? this.rt ? .5 : .8 : 1), w * (this.rt ? .22 : .32), 0, '#000000', h > 70 ? .5 : .4); if (!big) this.cast(this.S[d[0]], d[1], d[2], u, h, s[4], .8); }
-    const sway = d.sw === undefined ? d.sw = /^N?(roc|gres|bas|pic|cri|cac|vio|glace|sou|port|trou)/.test(d[0]) ? 0 : h > 70 ? /mort/.test(d[0]) ? .008 : .026 : d[0][1] === 'h' ? .15 : .06 : d.sw; if (h > 13 && !d[5]) { this.gy = d[2]; this.gt = Math.min(46, w * (h > 70 ? .3 : .38)); } this.q(this.S[d[0]], d[1] + (.5 - s[4]) * u, d[2] + (.5 - s[5]) * h, u, h, 0, v ? v[0] : 0, v ? v[1] : 0, v ? v[2] : 0, v ? v[3] : 0, 1, 0, 0, 0, sway, (v ? 8 : 0) + (sway ? h < 24 ? 5 : 4 : 0)); this.gy = NaN;
+    const sway = d.sw === undefined ? d.sw = /^N?(roc|gres|bas|pic|cri|cac|vio|glace|sou|port|trou)/.test(d[0]) ? 0 : h > 70 ? /mort/.test(d[0]) ? .008 : .026 : d[0][1] === 'h' ? .15 : d[0][1] === 'f' && d[0][2] === 'l' ? .11 : .06 : d.sw; if (h > 13 && !d[5]) { this.gy = d[2]; this.gt = Math.min(46, w * (h > 70 ? .3 : .38)); } this.q(this.S[d[0]], d[1] + (.5 - s[4]) * u, d[2] + (.5 - s[5]) * h, u, h, 0, v ? v[0] : 0, v ? v[1] : 0, v ? v[2] : 0, v ? v[3] : 0, 1, 0, 0, 0, sway, (v ? 8 : 0) + (sway ? h < 24 ? 5 : 4 : 0)); this.gy = NaN;
   }
   // ombre portée : la silhouette couchée du côté opposé au soleil
   cast(s, x, y, w, h, ax = .5, al = 1, ph = 0, am = 0, md = 0) { const S = this.sun; if (this.rt || !S || S.sh < .03) return; const H = h * S.sy; this.q(s, x + (.5 - ax) * w + S.sx * h / 2, y + H / 2 - 2, w, -H, 0, 0, 0, 0, 1, al * S.sh, 0, S.sx / S.sy, ph, am, md); }
@@ -116,9 +113,12 @@ void main(){ vec2 q=l; float ph=f.x,am=f.y;
     const gl = this.gl, G = this.ground, key = G.map.L.id + walls.map(w => w.id).join(); if (G.lowKey !== key) {
       G.lowKey = key; const V = walls, wet = d => V.some(w => { const dx = w.x2 - w.x1, dy = w.y2 - w.y1, u = Math.max(0, Math.min(1, ((d[1] - w.x1) * dx + (d[2] - w.y1) * dy) / (dx * dx + dy * dy))); return Math.hypot(d[1] - w.x1 - dx * u, d[2] - 3 - w.y1 - dy * u) < 27; });
       for (const d of G.deco) d.hid = V.length > 0 && wet(d); const keep = [this.data, this.k, this.x0, this.x1, this.y0, this.y1, this.sun]; this.max = G.low.length * 2 + 8; this.data = new Float32Array(this.max * F); this.k = 0; this.wide(); this.sun = null; for (const d of G.low) if (!V.length || !wet(d)) this.prop(d);
-      gl.bindBuffer(gl.ARRAY_BUFFER, this.bufL); gl.bufferData(gl.ARRAY_BUFFER, this.data.subarray(0, this.k * F), gl.STATIC_DRAW); this.nLow = this.k; [this.data, this.k, this.x0, this.x1, this.y0, this.y1, this.sun] = keep; this.max = MAXI;
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.bufL); gl.bufferData(gl.ARRAY_BUFFER, this.data.subarray(0, this.k * F), gl.STATIC_DRAW); this.nLow = this.k; this.lowY = Float32Array.from({ length: this.k }, (_, i) => this.data[i * F + 1]); [this.data, this.k, this.x0, this.x1, this.y0, this.y1, this.sun] = keep; this.max = MAXI;
     }
-    if (this.nLow) { gl.bindVertexArray(this.vaoL); gl.bindTexture(gl.TEXTURE_2D, this.atlas); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.nLow); } gl.bindVertexArray(this.vao0); gl.bindBuffer(gl.ARRAY_BUFFER, this.buf);
+    if (this.nLow) {   // rangé du haut vers le bas : seules les lignes à l'écran sont dessinées
+      const Y = this.lowY, f = y => { let a = 0, b = Y.length; while (a < b) { const m = a + b >> 1; if (Y[m] < y) a = m + 1; else b = m; } return a; }, a = f(this.y0 - 45), n = f(this.y1 + 45) - a;
+      if (n > 0) { gl.bindVertexArray(this.vaoL); gl.bindBuffer(gl.ARRAY_BUFFER, this.bufL); this.attr(a); gl.bindTexture(gl.TEXTURE_2D, this.atlas); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n); }
+    } gl.bindVertexArray(this.vao0); gl.bindBuffer(gl.ARRAY_BUFFER, this.buf);
   }
   // position du soleil et couleur de la lumière à cette heure de la journée
   daylight() {
@@ -431,7 +431,7 @@ void main(){ vec2 q=l; float ph=f.x,am=f.y;
     gl.bindFramebuffer(gl.FRAMEBUFFER, G.f); gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); this.view(cx, cy, G.w / vw, G.w, G.h, 1); gl.clearColor(0, 0, 0, 0); gl.clearDepth(1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.uniform1f(this.uGb, 1);
     if (this.gk) { gl.bindVertexArray(this.vaoG); gl.bindBuffer(gl.ARRAY_BUFFER, this.bufG); gl.bufferData(gl.ARRAY_BUFFER, this.gdata.subarray(0, this.gk * F), gl.STREAM_DRAW); const by = new Map(); for (const [t, o, n] of this.gl_) { let l = by.get(t); if (!l) by.set(t, l = []); const e = l[l.length - 1]; if (e && e[0] + e[1] === o) e[1] += n; else l.push([o, n]); }
       for (const [t, l] of by) { gl.bindTexture(gl.TEXTURE_2D, t); for (const [o, n] of l) { this.attr(o); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n); } } gl.bindVertexArray(this.vao0); gl.bindBuffer(gl.ARRAY_BUFFER, this.buf); }
-    gl.uniform1f(this.uGb, 0); gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    this.ground.cliffs({ x: cx, y: cy, z: G.w / vw }, G.w, G.h, 1, 1); this.view(cx, cy, G.w / vw, G.w, G.h, 1); gl.uniform1f(this.uGb, 0); gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
   // vie du décor : feuilles portées par le vent, pollen au soleil, lucioles la nuit, neige et cendres
   life(dt, sun) {
