@@ -77,7 +77,7 @@ class Sim {
     this.solver = { g: 0, n: -1, K: new Float32Array(NC * 9), V: new Int32Array(NC * 9), D: new Float32Array(NC) };
     this.deck = opt.deck || makeDeck(this.rng); this.units = []; this.graves = [];
     this.towers = []; this.shots = []; this.zones = []; this.fx = []; this.pend = []; this.sq = [];
-    this.gold = Math.round(this.L.gold * BAL.start * this.H.gold / 10) * 10; this.walls = []; this.wallAt = new Uint8Array(NC); this.riv = new Uint8Array(NC); this.wx = null; this.wg = this.wr = 1; this.ws = [1, 1, 1]; this.left = CAVES.map(() => [0, 0, 0]); this.maxHp = this.hp = this.H.pv; this.tries = this.relances = 0; this.depart = this.avant = null; this.pauses = []; this.wave = 0; this.time = 0; this.tick = 0; this.kills = 0; this.leaks = 0;
+    this.gold = Math.round(this.L.gold * BAL.start * this.H.gold / 10) * 10; this.walls = []; this.wallAt = new Uint8Array(NC); this.riv = new Uint8Array(NC); this.wx = null; this.wg = this.wr = 1; this.ws = [1, 1, 1]; this.left = CAVES.map(() => [0, 0, 0]); this.maxHp = this.hp = this.H.pv; this.tries = this.relances = 0; this.depart = this.avant = null; this.frais = 0; this.pauses = []; this.wave = 0; this.time = 0; this.tick = 0; this.kills = 0; this.leaks = 0;
     this.lateT = 0; this.rage = 0; this.zk = 1; this.mid = false; this.state = 'build'; this.queue = []; this.spawnRate = 0; this.spawnAcc = 0; this.kinds = 0; this.evo = 0;
     this.taken = new Set(); this.seen = opt.seen || new Set(); this.tid = 1; this.budget = 0; this.winWave = this.L.waves;
     for (let g = 0; g < GATES.length; g++) { this.solver.g = g; this.solver.n = -1; while (!this.solve(1e9)); } this.solver.g = 0; this.libre = { D: this.D.map(a => a.slice()), FX: this.FX.map(a => a.slice()), FY: this.FY.map(a => a.slice()), FS: this.FS.map(a => a.slice()) };   // le courant sans rivière : ceux qui nagent le suivent toujours
@@ -204,7 +204,7 @@ class Sim {
   }
   startWave() {
     if (this.state !== 'build') return false;
-    this.depart = this.photo(); const v = this.cur = this.next; this.wave = v.w; this.zk = Math.pow(1 / v.m, BAL.kn); this.queue = v.q.slice(); this.spawnAcc = 0; this.state = 'wave'; this.waveT = 0; this.left = v.out.map(a => [...a]);
+    this.depart = this.photo(); this.frais = 0; const v = this.cur = this.next; this.wave = v.w; this.zk = Math.pow(1 / v.m, BAL.kn); this.queue = v.q.slice(); this.spawnAcc = 0; this.state = 'wave'; this.waveT = 0; this.left = v.out.map(a => [...a]);
     this.next = this.genWave(v.w + 1); for (const t of this.towers) { t.hands = {}; t.wk = t.kills; t.part = 0; } return true;
   }
   // code : rôle (0 à 6) + 8 fois la famille
@@ -479,11 +479,11 @@ class Sim {
   turn(t, dir) { if (!this.aimOk(t.x, t.y, t.arme, dir)) return false; t.dir = dir; this.calc(t); return true; }
   place(x, y, free, arme, dir) {
     if (!this.L.cap || !ARMES[arme] || !ARMES[arme].form) arme = null; const A = arme && ARMES[arme], c = this.cost(arme); if (A && dir === undefined) dir = this.face(x, y); if (!free && A && !this.aimOk(x, y, arme, dir)) return null; if (!free && (this.gold < c || !this.canPlace(x, y))) return null;
-    if (!free) this.gold -= c;
+    if (!free) { this.gold -= c; this.frais += c; }
     const t = { id: this.tid++, arme, dir: dir || 0, sty: A ? A.sty : null, skins: [], pal: 0, dna: Math.floor(this.rng() * 1e9), x, y, room: roomAt(x, y), form: 'boulet', high: highAt(x, y), lvl: 1, ups: [], ess: [], made: [], goal: 200, kw: 0, part: 0, medals: 0, bought: 0, hands: {}, inv: c, ang: 0, cd: .2, mode: 'first', kills: 0, dealt: 0, shotN: 0, frz: 0, timers: {}, anim: 0, neigh: 0, tcond: [], dcond: [], procs: {} };
     this.towers.push(t); this.refresh(); return t;
   }
-  sell(t) { this.gold += Math.round(t.inv * .7); this.towers.splice(this.towers.indexOf(t), 1); this.refresh(); }
+  sell(t) { const v = Math.round(t.inv * .7); this.gold += v; this.frais -= v; this.towers.splice(this.towers.indexOf(t), 1); this.refresh(); }
   // ---------- Évolutions : uniquement entre deux vagues, toujours par choix d'une carte ----------
   // why : 'vague' (offerte, au canon de son choix), 'victimes' (palier atteint par ce canon), 'or' 'or' (autant qu'on peut payer)
   upCost(t) { return Math.round(BAL.up * Math.pow(BAL.up1, t.lvl - 1) * Math.pow(BAL.upAll, this.towers.reduce((a, o) => a + o.bought, 0)) / 5) * 5; }
@@ -894,7 +894,7 @@ class Sim {
     while (st.length) { const c = st.pop(); for (const o of [1, -1, GW, -GW, GW + 1, GW - 1, 1 - GW, -1 - GW]) { const n = c + o; if (n >= 0 && n < NC && !F[n] && SDF[n] >= 8) { F[n] = 2; st.push(n); } } }
     const ok = q => { const c = at(q); for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) if (F[c + y * GW + x] === 2) return true; return false; }; return this.openV = [...CAVES, ...GATES].every(ok);
   }
-  dig(p) { if (!p.ok) return null; this.gold -= p.cost; return this.addWall(p, { inv: p.cost }); }
+  dig(p) { if (!p.ok) return null; this.gold -= p.cost; this.frais += p.cost; return this.addWall(p, { inv: p.cost }); }
   // Tracé automatique, pour le joueur simulé : ferme le passage par le plus court.
   wallPlan(x, y) {
     const no = why => ({ x, y, ok: false, why, x1: x - 40, y1: y, x2: x + 40, y2: y, cost: 0 }); if (bil(SDF, x, y) < 8) return no('La rivière doit traverser un passage'); let best = null;
@@ -908,8 +908,8 @@ class Sim {
     this.walls.push(w); this.wallMap(); return w;
   }
   wallUp(w) { return w.lvl > 2 ? 0 : Math.round(WALL.cost * [0, 2, 4][w.lvl] / 5) * 5; }
-  upWall(w) { const c = this.wallUp(w); if (!c || this.gold < c) return false; this.gold -= c; w.inv += c; w.lvl++; return true; }
-  sellWall(w) { this.gold += Math.round(w.inv * .5); this.walls.splice(this.walls.indexOf(w), 1); this.wallMap(); }
+  upWall(w) { const c = this.wallUp(w); if (!c || this.gold < c) return false; this.gold -= c; this.frais += c; w.inv += c; w.lvl++; return true; }
+  sellWall(w) { const v = Math.round(w.inv * .5); this.gold += v; this.frais -= v; this.walls.splice(this.walls.indexOf(w), 1); this.wallMap(); }
   wallMap() { this.wallAt.fill(0); this.riv.fill(0); this.openK = ''; for (const w of this.walls) { this.wallCells(w, c => { this.riv[c] = 1; }); this.wallCells(w, c => { this.wallAt[c] = 1; }, RIVER + 30); } this.dirty = GATES.length; this.solver.n = this.solver.fin = -1; }
   wallDist(w, x, y) { const dx = w.x2 - w.x1, dy = w.y2 - w.y1, u = Math.max(0, Math.min(1, ((x - w.x1) * dx + (y - w.y1) * dy) / (w.L * w.L))), nx = x - w.x1 - dx * u, ny = y - w.y1 - dy * u; return [Math.sqrt(nx * nx + ny * ny), nx, ny]; }
   // personne ne traverse : on est repoussé sur la rive
@@ -949,6 +949,13 @@ class Sim {
   pause() { this.avant = this.photo(); this.pauses = [...this.pauses, this.avant].slice(-3); }
   photo() { return JSON.parse(JSON.stringify(this.save())); }
   // le château repart avec au moins la moitié de ses PV, puis les trois quarts, puis tous : une manche n'est jamais perdue d'avance
+  // l'état au lancement, avec ce qui a été posé, creusé ou vendu pendant la vague. L'or gagné pendant la vague ratée est perdu :
+  // une tour payée avec cet or reste, et son prix est retenu sur l'or suivant (or négatif)
+  reprise() {
+    const o = JSON.parse(JSON.stringify(this.depart)), p = this.photo(), old = new Map(o.towers.map(t => [t.x + ',' + t.y, t])), K = ['x1', 'y1', 'x2', 'y2'];
+    o.towers = p.towers.map(t => { const a = old.get(t.x + ',' + t.y); return a && a.dna === t.dna ? { ...a, mode: t.mode, userMode: t.userMode } : { ...t, kills: 0, kw: 0, dealt: 0, medals: 0, goal: 200, wk: 0 }; });
+    o.walls = p.walls.map(w => { const a = o.walls.find(b => K.every(k => b[k] === w[k])); return { ...w, kills: a ? a.kills : 0 }; }); o.gold = this.depart.gold - this.frais; return o;
+  }
   relance(s) { const o = JSON.parse(JSON.stringify(s)); o.tries = this.tries + 1; o.relances = this.relances + 1; o.hp = Math.max(s.hp, Math.round(this.maxHp * Math.min(1, .25 + .25 * o.tries))); return o; }
   save() { return { v: 11, tries: this.tries, relances: this.relances, hard: this.hard, horde: this.horde, walls: this.walls.map(({ x1, y1, x2, y2, lvl, inv, kills }) => ({ x1, y1, x2, y2, lvl, inv, kills })), combos: this.combos, deck: this.deck, evo: this.evo, level: this.L.id, gold: this.gold, hp: this.hp, maxHp: this.maxHp, wave: this.wave, kills: this.kills, leaks: this.leaks, winWave: this.winWave, ordC: this.ordC, ordG: this.ordG, towers: this.towers.map(({ arme, dir, x, y, lvl, ups, ess, made, goal, medals, fresh, hands, wk, bought, inv, mode, userMode, kills, kw, dealt, sty, arm, pal, dna, skins }) => ({ arme, dir, sty, arm, pal, dna, skins, x, y, lvl, ups, ess, made, goal, medals, fresh, hands, wk, bought, inv, mode, userMode, kills, kw, dealt })) }; }
   load(s) {
