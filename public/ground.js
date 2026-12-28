@@ -9,7 +9,7 @@ const LOOK = {
   neige:     { amb: [.94, 1, 1.1], soil: '#76828e', g: ['#dce8f2', .95, 1.32], d: ['#8e9cac', .82, .8], cl: ['#a4b4c4', .75, 1.12], v: 'neige',  tree: ['neige_0', 'neige_1'], rock: ['Nglace_0', 'Nglace_1', 'Nglace_2'], bush: ['Nglace_2', 'Nneige_1'], veg: ['#b4c6d6', .85], bu: 2.3, eau: ['#8fd0e8', '#2a6488'], wood: ['Nneige_0', 'Nneige_1', 'Nneige_2'], fl: 0, wet: .5, sparse: .35 },
   citadelle: { amb: [1.02, 1, .96], soil: '#6a5c48', g: ['#7aa648', .25, 1.02], d: ['#978872', .6, .84], cl: ['#b0aa9c', .5, 1.05], v: 'vert',   tree: ['arbre_0', 'arbre_1', 'sapin_0'], rock: ['Nroche_0', 'Nroche_1', 'Nroche_2', 'Nroche_3', 'Nroche_4'], bush: ['Nbuis_0', 'Nbuis_1', 'Nbuis_2', 'Nbuis_3'], veg: ['#7f9a3e', .15], eau: ['#3f7f96', '#14323f'], wood: ['Nchene_0', 'Nchene_1', 'Nchene_3', 'Npin_0', 'Npin_1', 'Npin_2'], fl: 1, wet: .7 },
   tombes:    { amb: [.86, .88, 1.02], soil: '#4c4654', g: ['#5c627e', .82, .74], d: ['#8a8292', .8, .8], cl: ['#6a667c', .75, .8], v: 'mort',   tree: ['mort_0', 'mort_1'], rock: ['Nroche_1', 'Nbasalte_0', 'Nroche_3'], bush: ['Nbuis_1', 'Nbuis_3'], veg: ['#5a607c', .8], bu: 1.4, eau: ['#4c7a86', '#101c30'], wood: ['Nmort_0', 'Nmort_1', 'Nmort_2', 'Npin_3'], fl: .1, wet: 1, woodTint: 1 },
-  volcan:    { amb: [1.08, .9, .82], soil: '#38241c', g: ['#4c403e', .92, .62], d: ['#7c5c4c', .78, .74], cl: ['#4a3c3a', .85, .72], v: 'lave',   tree: ['pic_0', 'pic_1'], rock: ['Nbasalte_0', 'Nbasalte_1', 'Nbasalte_2'], bush: ['Nbasalte_1', 'Nbasalte_2'], hot: 1, veg: ['#4e3c36', .85], eau: ['#ffb02a', '#c22a06'], lave: 1, wood: ['Npic_0', 'Npic_1', 'Nbasalte_0', 'Nmort_1'], fl: 0, wet: 0, sparse: .3 },
+  volcan:    { amb: [1.08, .9, .82], soil: '#38241c', g: ['#4c403e', .92, .62], d: ['#7c5c4c', .78, .74], cl: ['#5c4743', .85, .84], v: 'lave',   tree: ['pic_0', 'pic_1'], rock: ['Nbasalte_0', 'Nbasalte_1', 'Nbasalte_2'], bush: ['Nbasalte_1', 'Nbasalte_2'], hot: 1, veg: ['#4e3c36', .85], eau: ['#ffb02a', '#c22a06'], lave: 1, wood: ['Npic_0', 'Npic_1', 'Nbasalte_0', 'Nmort_1'], fl: 0, wet: 0, sparse: .3 },
   cristal:   { amb: [.98, .92, 1.1], soil: '#5a4678', g: ['#7058a8', .85, .92], d: ['#a08cc8', .8, .8], cl: ['#7a62b0', .8, .95], v: 'violet', tree: ['cristal_0', 'cristal_1'], rock: ['Nviolet_0', 'Nviolet_1', 'Nviolet_2'], bush: ['Nviolet_1', 'Ncristal_0'], veg: ['#7a5cc0', .85], bu: 1.5, eau: ['#7ae8f0', '#3a2a90'], wood: ['Ncristal_0', 'Ncristal_1', 'Nviolet_0'], fl: .3, wet: .6, sparse: .6 },
 };
 // hauteur des grands éléments du décor, en unités
@@ -21,7 +21,7 @@ class Ground {
     this.gl = gl; const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, '#version 300 es\n' + s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(o)); return o; };
     const prog = (v, f) => { const p = gl.createProgram(); gl.attachShader(p, sh(gl.VERTEX_SHADER, v)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, f)); gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(gl.getProgramInfoLog(p)); return new Proxy({ p }, { get: (o, k) => k in o ? o[k] : (o[k] = gl.getUniformLocation(p, k)) }); };
     this.P = prog(`uniform vec3 uView,uCam; out vec2 w; void main(){ vec2 q=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.; gl_Position=vec4(q,0,1); w=uCam.xy+vec2(q.x,-q.y*uView.z)*uView.xy*.5/uCam.z; }`, `precision highp float; in vec2 w; out vec4 o;
-uniform sampler2D uG,uD,uF,uM,uN,uL,uH; uniform vec4 cR; uniform vec2 uS,uE; uniform vec4 cG,cD; uniform vec2 uB; uniform float uHot,uTime,uWet,uLava; uniform vec3 uSun,uSky,cW0,cW1; uniform vec4 uR[8]; uniform vec4 uI[8]; uniform int uNR; uniform float uK;
+uniform sampler2D uG,uD,uF,uM,uN,uL,uH; uniform vec2 uS,uE; uniform vec4 cG,cD; uniform vec2 uB; uniform float uHot,uTime,uWet,uLava; uniform vec3 uSun,uSky,cW0,cW1; uniform vec4 uR[8]; uniform vec4 uI[8]; uniform int uNR; uniform float uK;
 vec3 tint(vec3 c, vec4 k, float f){ float l=dot(c,vec3(.34,.52,.14)); return mix(c, k.rgb*l*2.3, k.a)*f; }
 float sdf(vec2 p){ return texture(uF,(p+uE*.5)/uE/vec2(textureSize(uF,0))).r; }
 float grit(vec2 p){ return (texture(uN,p/171.+.37).r-.5)*9.+(texture(uN,p/310.).g-.5)*7.; }
@@ -30,7 +30,6 @@ vec2 rn;
 vec4 river(vec2 p){ vec4 b=vec4(999.,0.,0.,0.); for(int i=0;i<uNR;i++){ vec2 a=uR[i].xy,e=uR[i].zw-a; float l=length(e); e/=l; vec2 q=p-a; float k=dot(q,e),c=clamp(k,0.,l*uI[i].y),y=dot(q,vec2(-e.y,e.x)); y+=sin(k*.032+float(i)*2.)*4.*smoothstep(0.,50.,min(k,l-k)); float d=length(vec2(k-c,y))+9.*(1.-smoothstep(0.,46.,k))+9.*smoothstep(l-46.,l,k); if(d<b.x){ b=vec4(d,k,y,float(i)); vec2 t=vec2(k-c,y); rn=(e*t.x+vec2(-e.y,e.x)*t.y)/max(length(t),.5); } } return b; }
 // bord du dessus des terrasses, distance signée (positive dessus)
 float bord(vec2 p){ return texture(uH,(p+uE*.5)/uE/vec2(textureSize(uH,0))).r; }
-vec2 h2(vec2 p){ return fract(sin(vec2(dot(p,vec2(127.1,311.7)),dot(p,vec2(269.5,183.3))))*43758.5453); }
 float trench(float d){ return 9.*smoothstep(31.,15.,d)-2.4*smoothstep(44.,33.,d)*smoothstep(25.,33.,d); }
 void main(){
   vec4 n=texture(uN,w/310.), n2=texture(uN,w/171.+.37), big=texture(uN,w/1500.+.2);
@@ -54,11 +53,8 @@ void main(){
   float pk=rl.b, pud=uWet*smoothstep(.665,.7,pk+uWet*.02)*smoothstep(9.,16.,s)*(1.-gt); d*=1.-.24*smoothstep(.52,.66,pk)*min(uWet,1.)*smoothstep(6.,14.,s);
   g=mix(g,g*vec3(1.13,1.14,1.05),m.r); g*=1.-.3*m.b;
   vec3 c=mix(g,d,edge); c*=1.-.5*m.g*(1.-m.r); c*=mix(1.,lit,mix(.85,.95,edge)*(1.-.7*smoothstep(-8.,0.,tp)*smoothstep(16.,8.,tp)));
-  // terrasses : pied de falaise sombre, herbe plus claire en haut, et une bordure de pierres tout autour
+  // terrasses : pied de falaise sombre, herbe plus claire en haut. Le rebord est la même roche que la falaise (cliffs)
   c*=1.-.42*pied*exp(min(tp,0.)/8.); c*=1.+.07*up; c*=1.-.3*up*smoothstep(15.,7.,tp);
-  if(tp>-1.5&&tp<13.){ vec2 k=w/10.5, b=floor(k); float d0=9., d1=9.; vec2 q0=vec2(0.), i0=b; for(int y=-1;y<2;y++) for(int x=-1;x<2;x++){ vec2 i=b+vec2(x,y), q=i+.18+.64*h2(i); float e=length(k-q); if(e<d0){ d1=d0; d0=e; q0=q; i0=i; } else d1=min(d1,e); }
-    float m0=bord(q0*10.5), dans=step(-.8,tp)*step(m0,7.6); vec2 a=k-q0; float j=smoothstep(.03,.17,d1-d0), v=h2(i0+7.).x; vec3 st=mix(vec3(.66,.63,.57),cR.rgb,cR.a*.62)*(.72+.42*v)*(.82+.36*n2.r); st*=clamp(1.+dot(a,uSun.xy)*.95,.55,1.5);
-    c=mix(c,mix(c*.42,st,j),dans*smoothstep(-.8,.4,tp)); }
   pud=clamp(pud,0.,1.)*edge; if(pud>.01){ vec2 r1=vec2(texture(uN,w/210.+vec2(uTime*.012,uTime*.008)).g,texture(uN,w/170.-vec2(uTime*.01,uTime*.013)).r)-.5; float sk=texture(uN,w/520.+r1*.09+uTime*.004).b; vec3 rf=uSky*mix(vec3(.36,.44,.52),vec3(.74,.8,.84),smoothstep(.3,.75,sk)); c=mix(c,mix(c*.4,rf,.5+.25*sk),pud*.8); }
   if(uHot>0.){ float k=abs(n2.g-.5)+abs(n.r-.5)*.7; c+=vec3(1.,.32,.05)*smoothstep(.035,.0,k)*(1.-edge)*(.7+.3*sin(uTime*1.3+n.g*9.)); }
   if(uNR>0){ vec4 r=rv; if(r.x<70.){ vec4 I=uI[int(r.w)]; float x=r.x+g0*.55, lv=I.x, fill=I.z;
@@ -81,7 +77,11 @@ float relief(vec2 p){ float g=grit(p)*uK,s=sdf(p)+g,a=texture(uN,p/230.).b; floa
   h+=(texture(uN,p/223.+.7).g-.5)*1.5*smoothstep(-2.,8.,s); h+=(texture(uN,p/150.+.2).r-.5)*7.*smoothstep(2.,-14.,s); return h; }
 void main(){ vec2 e=vec2(1.6,0.); float h=relief(w); vec2 g=vec2(relief(w+e.xy)-h,relief(w+e.yx)-h)/e.x; float pk=texture(uN,vec2(w.x/530.,w.y/330.)+.45).r*.46+texture(uN,vec2(w.x/197.,w.y/118.)+.1).b*.3+texture(uN,w/1500.+.2).g*.24; o=vec4(g/6.+.502,pk,1.); }`);
     this.fbo = gl.createFramebuffer();
-    this.T = prog(`layout(location=0) in vec4 a; uniform vec3 uView,uCam; out vec2 v; void main(){ v=a.zw; vec2 p=(a.xy-uCam.xy)*uCam.z*2./uView.xy; gl_Position=vec4(p.x,-p.y*uView.z,0,1); }`, `precision mediump float; in vec2 v; out vec4 o; uniform sampler2D uT; uniform vec4 cK; void main(){ vec4 c=texture(uT,vec2(v.x,clamp(v.y,.015,.985))); if(c.a<.05) discard; vec3 q=c.rgb/c.a; float l=dot(q,vec3(.34,.52,.14)); q=mix(q,cK.rgb*l*2.1,cK.a)*mix(1.25,.78,v.y); o=vec4(q*c.a,c.a); }`);
+    this.T = prog(`layout(location=0) in vec4 a; uniform vec3 uView,uCam; out vec2 v; void main(){ v=a.zw; vec2 p=(a.xy-uCam.xy)*uCam.z*2./uView.xy; gl_Position=vec4(p.x,-p.y*uView.z,0,1); }`, `precision mediump float; in vec2 v; out vec4 o; uniform sampler2D uT,uN; uniform vec4 cK;
+// une seule roche, dépliée d'un bloc : v.y est la distance à l'arête, négative sur le rebord, positive sur la falaise. Les fissures passent de l'un à l'autre.
+void main(){ vec4 c=texture(uT,vec2(v.x,v.y/115.+.4)); vec3 q=c.rgb; float l=dot(q,vec3(.34,.52,.14)), t=-v.y/13.; q=mix(q,cK.rgb*l*2.1,cK.a);
+ float n=texture(uN,vec2(v.x*2.,.3)).r*.5+texture(uN,vec2(v.x*6.,.7+t*.1)).g*.32+texture(uN,vec2(v.x*21.,.2+t*.35)).b*.36-.08, a=1.; q*=v.y<0.?1.12:mix(.86,.52,smoothstep(0.,34.,v.y)); q*=1.+.2*exp(-abs(v.y)*1.1);
+ if(v.y<0.) a=1.-smoothstep(n*1.2-.1,n*1.2+.08,t); o=vec4(q*a,a); }`);
     this.vao = gl.createVertexArray(); this.vaoT = gl.createVertexArray(); this.buf = gl.createBuffer(); gl.bindVertexArray(this.vaoT); gl.bindBuffer(gl.ARRAY_BUFFER, this.buf); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 0, 0); gl.bindVertexArray(null);
     this.tG = this.tile(IMG.grass); this.tD = this.tile(IMG.dirt); this.tK = this.tile(IMG.falaise); this.tN = this.tile(this.noise());
   }
@@ -106,10 +106,14 @@ void main(){ vec2 e=vec2(1.6,0.); float h=relief(w); vec2 g=vec2(relief(w+e.xy)-
     c.fillStyle = '#f00'; T(0, 0);
     if (this.tH) gl.deleteTexture(this.tH); this.tH = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.tH); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, map.gw, map.gh, 0, gl.RED, gl.FLOAT, map.rim); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); flat();
     this.tM = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.tM); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, cv); flat();
-    // falaises : une bande de roche du bord de la terrasse jusqu'au chemin, là où elle fait face
+    // terrasses : la falaise, du bord jusqu'au chemin là où elle fait face, puis le rebord tout autour, dans la même roche et avec les mêmes fissures
     const V = []; for (const o of map.terr) {
-      const A = o.haut, B = o.bas, n = A.length; let u = 0; for (let i = 0; i < n; i++) { const j = (i + 1) % n, a = A[i], b = A[j], p = B[i], q = B[j], u1 = u + Math.hypot(q[0] - p[0], q[1] - p[1]) / 700, e = [p[1] - a[1], q[1] - b[1]];
-        if (e[0] > .6 || e[1] > .6) { const v = [[a[0], a[1] - 2, u, .06], [b[0], b[1] - 2, u1, .06], [p[0], p[1] + 3, u, e[0] / o.H * .84], [q[0], q[1] + 3, u1, e[1] / o.H * .84]]; V.push(...v[0], ...v[1], ...v[2], ...v[2], ...v[1], ...v[3]); } u = u1; }
+      const A = o.haut, B = o.bas, n = A.length, I = A.map((q, i) => { const a = A[(i + n - 1) % n], b = A[(i + 1) % n], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [q[0] - (b[1] - a[1]) / l * 13, q[1] + (b[0] - a[0]) / l * 11]; });
+      let T = 0; for (let i = 0; i < n; i++) T += Math.hypot(B[(i + 1) % n][0] - B[i][0], B[(i + 1) % n][1] - B[i][1]); const k = Math.max(1, Math.round(T / 383)) / T; let u = 0;   // un nombre entier de tours de texture : pas de raccord visible
+      const F = [], quad = (l, a, b, c, d) => l.push(...a, ...b, ...c, ...c, ...b, ...d); for (let i = 0; i < n; i++) { const j = (i + 1) % n, a = A[i], b = A[j], p = B[i], q = B[j], u1 = u + Math.hypot(q[0] - p[0], q[1] - p[1]) * k, e = p[1] - a[1], f = q[1] - b[1];
+        if (e > .3 || f > .3) quad(V, [...a, u, 0], [...b, u1, 0], [p[0], p[1] + 3, u, e + 3], [q[0], q[1] + 3, u1, f + 3]);
+        quad(F, [...a, u, 0], [...b, u1, 0], [...I[i], u, -13], [...I[j], u1, -13]); u = u1; }
+      V.push(...F);
     }
     this.nv = V.length / 4; gl.bindBuffer(gl.ARRAY_BUFFER, this.buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(V), gl.STATIC_DRAW);
     this.plant(map);
@@ -148,10 +152,10 @@ void main(){ vec2 e=vec2(1.6,0.); float h=relief(w); vec2 g=vec2(relief(w+e.xy)-
   view(P, cam, w, h, flip) { const gl = this.gl; gl.useProgram(P.p); gl.uniform3f(P.uView, w, h, flip); gl.uniform3f(P.uCam, cam.x, cam.y, cam.z); }
   draw(cam, w, h, flip) {
     const gl = this.gl, P = this.P, m = this.map, L = this.look; this.view(P, cam, w, h, flip); gl.bindVertexArray(this.vao); [this.tG, this.tD, this.tF, this.tM, this.tN, this.tL, this.tH].forEach((t, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); }); gl.activeTexture(gl.TEXTURE0);
-    ['uG', 'uD', 'uF', 'uM', 'uN', 'uL', 'uH'].forEach((n, i) => gl.uniform1i(P[n], i)); gl.uniform2f(P.uS, m.w, m.h); gl.uniform2f(P.uE, m.c, m.c); gl.uniform1f(P.uK, m.net ? .3 : 1); const col = (u, [c, a]) => { const q = _hx(c); gl.uniform4f(u, q[0], q[1], q[2], a); }; gl.uniform2f(P.uB, L.g[2], L.d[2]); col(P.cG, L.g); col(P.cD, L.d); col(P.cR, L.cl); gl.uniform1f(P.uHot, L.hot || 0);
+    ['uG', 'uD', 'uF', 'uM', 'uN', 'uL', 'uH'].forEach((n, i) => gl.uniform1i(P[n], i)); gl.uniform2f(P.uS, m.w, m.h); gl.uniform2f(P.uE, m.c, m.c); gl.uniform1f(P.uK, m.net ? .3 : 1); const col = (u, [c, a]) => { const q = _hx(c); gl.uniform4f(u, q[0], q[1], q[2], a); }; gl.uniform2f(P.uB, L.g[2], L.d[2]); col(P.cG, L.g); col(P.cD, L.d); gl.uniform1f(P.uHot, L.hot || 0);
     gl.uniform1f(P.uTime, this.time || 0); gl.uniform1f(P.uWet, L.wet); gl.uniform1f(P.uLava, L.lave || 0); gl.uniform3f(P.uSun, ...(this.sun || [-.45, -.5, .74])); gl.uniform3f(P.uSky, ...(this.skyC || [.74, .84, .92])); gl.uniform3f(P.cW0, ..._hx(L.eau[0])); gl.uniform3f(P.cW1, ..._hx(L.eau[1]));
     const V = this.riv || []; gl.uniform1i(P.uNR, V.length); if (V.length) { gl.uniform4fv(P['uR[0]'], V.flatMap(r => r.a)); gl.uniform4fv(P['uI[0]'], V.flatMap(r => r.i)); }
     gl.disable(gl.BLEND); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.enable(gl.BLEND);
   }
-  cliffs(cam, w, h, flip) { const gl = this.gl; if (!this.nv) return; const P = this.T, [c, a, f] = this.look.cl, q = _hx(c); this.view(P, cam, w, h, flip); gl.bindVertexArray(this.vaoT); gl.uniform4f(P.cK, q[0] * f, q[1] * f, q[2] * f, a); gl.bindTexture(gl.TEXTURE_2D, this.tK); gl.drawArrays(gl.TRIANGLES, 0, this.nv); }
+  cliffs(cam, w, h, flip) { const gl = this.gl; if (!this.nv) return; const P = this.T, [c, a, f] = this.look.cl, q = _hx(c); this.view(P, cam, w, h, flip); gl.bindVertexArray(this.vaoT); gl.uniform4f(P.cK, q[0] * f, q[1] * f, q[2] * f, a); gl.uniform1i(P.uT, 0); gl.uniform1i(P.uN, 1); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.tN); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.tK); gl.drawArrays(gl.TRIANGLES, 0, this.nv); }
 }
