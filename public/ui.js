@@ -11,17 +11,11 @@ const codex = new Set([...store.get('codex', [])].filter(k => ESS[k]));   // él
 const found = new Set(store.get('react', []).filter(k => REACT[k])), met = new Set(store.get('fams', []));   // réactions déjà vues, familles déjà croisées
 const learn = k => { if (codex.has(k)) return false; codex.add(k); store.set('codex', [...codex]); return true; };
 
-// ---------- Son synthétisé ----------
-let ac = null, muted = store.get('mute', false); const last = {};
-function snd(k) {
-  if (muted || !ac) return; const t = ac.currentTime, gap = { pop: .035, boom: .07, zap: .06, shot: .06, leak: .09 }[k] || .03; if (t - (last[k] || -1) < gap) return; last[k] = t;
-  const g = ac.createGain(); g.connect(ac.destination); const env = (v, d) => { g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.0001, t + d); };
-  const osc = (type, a, b, d, v) => { const o = ac.createOscillator(); o.type = type; o.frequency.setValueAtTime(a, t); o.frequency.exponentialRampToValueAtTime(b, t + d); o.connect(g); env(v, d); o.start(t); o.stop(t + d); };
-  const noise = (f, d, v) => { const s = ac.createBufferSource(), n = ac.sampleRate * d | 0, b = ac.createBuffer(1, n, ac.sampleRate), q = b.getChannelData(0); for (let i = 0; i < n; i++) q[i] = Math.random() * 2 - 1; s.buffer = b; const l = ac.createBiquadFilter(); l.type = 'lowpass'; l.frequency.setValueAtTime(f, t); l.frequency.exponentialRampToValueAtTime(80, t + d); s.connect(l); l.connect(g); env(v, d); s.start(t); };
-  const r = Math.random();
-  ({ pop: () => osc('sine', 420 + r * 380, 160, .07, .07), boom: () => noise(900, .32, .22), zap: () => osc('sawtooth', 1500, 180, .09, .035), shot: () => osc('triangle', 700, 260, .05, .03), leak: () => osc('square', 190, 90, .16, .06), buy: () => osc('triangle', 380, 760, .13, .14), up: () => osc('triangle', 520, 1250, .2, .14), wave: () => osc('sawtooth', 150, 230, .55, .1), win: () => osc('triangle', 500, 1500, .6, .16), no: () => osc('square', 150, 110, .12, .05) })[k]();
-}
-function sounds() { for (const e of sim.fx) { if (e.k === 'combo') { snd('boom'); combo(e); } else if (e.k === 'die') snd('pop'); else if (e.k === 'boom' || e.k === 'orbital' || e.k === 'geyser') snd('boom'); else if (e.k === 'bolt' || e.k === 'beam') snd('zap'); else if (e.k === 'shot' && (e.ch === 'boulet' || e.ch === 'rafale')) snd('shot'); else if (e.k === 'leak') snd('leak'); else if (e.k === 'croque' || e.k === 'quake') snd('boom'); else if (e.k === 'eclair') snd('zap'); else if (e.k === 'sky') { snd('wave'); toast(WEATHER[e.wx].nm, WEATHER[e.wx].tx); } } }
+// ---------- Son (son.js) ----------
+let muted = store.get('mute', false); Son.muted = muted; Object.assign(Son.vol, store.get('vol', {}));
+const snd = k => Son.ui(k);
+function sounds() { for (const e of sim.fx) { Son.event(e); if (e.k === 'combo') combo(e); else if (e.k === 'sky') toast(WEATHER[e.wx].nm, WEATHER[e.wx].tx); } }
+const volRow = () => `<div class="gfx vol"><b>Son</b>${[['fx', 'Combat'], ['amb', 'Ambiance']].map(([k, n]) => `<label>${n} <input type="range" min="0" max="1" step=".05" value="${Son.vol[k]}" data-v="${k}"></label>`).join('')}</div>`, volOn = () => $('dlg').querySelectorAll('.vol input').forEach(e => e.oninput = () => { audio(); Son.volume(e.dataset.v, +e.value); store.set('vol', Son.vol); });
 
 // ---------- Icônes ----------
 const copy = src => { const k = document.createElement('canvas'); k.width = src.width; k.height = src.height; k.getContext('2d').drawImage(src, 0, 0); return k; };
@@ -224,7 +218,7 @@ function lazyThumbs() {   // une vignette par image, pour garder la page fluide
 let hard = store.get('hard', 1);
 const bests = () => { const b = store.get('best4', null); if (b) return b; const o = store.get('best3', {}), n = {}; for (const k in o) n[k] = [o[k], 0, 0, 0]; store.set('best4', n); return n; };
 function gameMenu() {
-  open('info', `<h1>${sim.L.name}</h1><p>Difficulté ${sim.H.nm.toLowerCase()}, vague ${Math.max(1, sim.wave)} sur ${sim.winWave}, horde n° ${sim.horde}. La partie est en pause.</p><div class="men"><button class="big" id="ok">Reprendre</button>${sim.state === 'wave' ? `<button class="big alt" id="redo">Relancer la vague ${sim.wave}</button>` : ''}<button class="big alt" id="maps">Changer de carte ou de difficulté</button><button class="big alt" id="again">Recommencer : mêmes vagues</button><button class="big alt" id="other">Recommencer : autre horde</button><button class="big alt" id="mhelp">Aide</button><button class="big alt" id="mcodex">Carnet</button></div>${gfxRow()}`); gfxOn();
+  open('info', `<h1>${sim.L.name}</h1><p>Difficulté ${sim.H.nm.toLowerCase()}, vague ${Math.max(1, sim.wave)} sur ${sim.winWave}, horde n° ${sim.horde}. La partie est en pause.</p><div class="men"><button class="big" id="ok">Reprendre</button>${sim.state === 'wave' ? `<button class="big alt" id="redo">Relancer la vague ${sim.wave}</button>` : ''}<button class="big alt" id="maps">Changer de carte ou de difficulté</button><button class="big alt" id="again">Recommencer : mêmes vagues</button><button class="big alt" id="other">Recommencer : autre horde</button><button class="big alt" id="mhelp">Aide</button><button class="big alt" id="mcodex">Carnet</button></div>${gfxRow()}${volRow()}`); gfxOn(); volOn();
   $('ok').onclick = close; if ($('redo')) $('redo').onclick = () => { const n = { relances: sim.relances + 1 }; rejoue({ ...sim.reprise(), ...n }, sim.pauses.map(q => ({ ...q, ...n }))); }; $('maps').onclick = () => { autosave(); leave(); }; $('again').onclick = () => fresh(level, sim.hard); $('other').onclick = () => newHorde(level, sim.hard); $('mhelp').onclick = help; $('mcodex').onclick = grimoire;
 }
 function title() {
@@ -232,7 +226,7 @@ function title() {
   open('title', `<h1>Marée d'orcs</h1><p>Pose tes tours, fais-les évoluer, et marie leurs pouvoirs : l’huile prend feu, la glace fond, l’eau conduit la foudre. Choisis une difficulté, puis une carte.</p>
   <div id="hard">${HARD.map((h, i) => `<button class="hd${i === hard ? ' on' : ''}" data-h="${i}" style="--c:${h.c}"><b>${h.nm}</b>${h.tx}</button>`).join('')}</div>
   ${[['Goulots d’étranglement', 'Peu de tourelles, cinq armes au choix : lasers, lance-flammes, mortiers. Tout est dans le placement.', 1], ['Grandes marées', 'Autant de tours que tu peux en payer, et des rivières pour guider la horde.', 0]].map(([h, x, c]) => `<h3 class="sec">${h}<small>${x}</small></h3><div class="lvs${c ? ' six' : ''}">${LEVELS.map((l, i) => !l.cap === !c ? `<button class="lv" data-l="${l.id}" data-i="${i}" style="--d:${DCOL[l.diff]}"><div class="im"></div><span><b>${l.name}</b><i class="df" style="font-style:normal" title="${DIFFS[l.diff]}">${'★'.repeat(l.diff)}</i> ${l.waves} vagues${l.cap ? `, ${l.cap} tourelles` : ''}<br><em class="rt" style="font-style:normal"></em><span class="rec" style="padding:0">${HARD.map((h, k) => `<i title="${h.nm} : ${(best[l.id] || [])[k] ? 'vague ' + best[l.id][k] : 'jamais jouée'}" style="--c:${h.c};--w:${Math.min(100, ((best[l.id] || [])[k] || 0) / l.waves * 100)}%"></i>`).join('')}</span></span></button>` : '').join('')}</div>`).join('')}
-  <div class="act">${sv && L ? `<button class="big" id="res">Reprendre : ${L.name}, ${HARD[sv.sim.hard ?? 1].nm.toLowerCase()}, vague ${sv.sim.wave + 1}</button>` : ''}${canFull ? '<button class="big alt" id="tfull">Plein écran</button>' : ''}<button class="big alt" id="tcodex">Carnet</button><button class="big alt" id="thelp">Aide</button></div>${gfxRow()}`); gfxOn();
+  <div class="act">${sv && L ? `<button class="big" id="res">Reprendre : ${L.name}, ${HARD[sv.sim.hard ?? 1].nm.toLowerCase()}, vague ${sv.sim.wave + 1}</button>` : ''}${canFull ? '<button class="big alt" id="tfull">Plein écran</button>' : ''}<button class="big alt" id="tcodex">Carnet</button><button class="big alt" id="thelp">Aide</button></div>${gfxRow()}${volRow()}`); gfxOn(); volOn();
   $('dlg').querySelectorAll('.lv').forEach(b => b.onclick = () => { audio(); fresh(+b.dataset.i, hard); });
   const showH = () => { $('dlg').querySelectorAll('.hd').forEach((b, i) => b.classList.toggle('on', i === hard)); $('dlg').querySelectorAll('.lv').forEach(b => { const v = (best[b.dataset.l] || [])[hard], W = LEVELS[+b.dataset.i].waves; b.querySelector('.rt').textContent = v ? v >= W ? 'Château sauvé !' : `Record : vague ${v}` : 'Jamais jouée'; }); }; showH();
   $('dlg').querySelectorAll('.hd').forEach(b => b.onclick = () => { hard = +b.dataset.h; store.set('hard', hard); showH(); });
@@ -372,7 +366,7 @@ function fresh(i, h = hard) { store.set('partie', store.get('partie', 0) + 1); s
 function resume(s, then) { load(Math.max(0, LEVELS.findIndex(l => l.id === s.sim.level)), s.sim.hard ?? 1, () => { sim.load(JSON.parse(JSON.stringify(s.sim))); if (s.pauses) { sim.pauses = s.pauses; sim.avant = s.pauses[s.pauses.length - 1]; } won = !!s.won; R.forget(); if (then) then(); }, s.sim.horde); }
 function autosave() { if (started && sim && sim.state !== 'over') store.set('save3', { sim: sim.state === 'build' ? sim.save() : sim.reprise(), won, pauses: sim.pauses }); }
 function startWave() { if (modal || !sim) return; if (sim.state === 'build' && sim.evo && sim.towers.length) { buy = false; wallK = wallA = vise = null; snd('no'); $('evo').classList.remove('bump'); void $('evo').offsetWidth; $('evo').classList.add('bump'); return toast('Choisis d’abord un canon à faire évoluer'); } if (!sim.startWave()) return; ui.paths = null; noTip(); snd('wave'); { const neuf = sim.cur.fams.filter(f => !met.has(f)); if (neuf.length) { for (const f of neuf) met.add(f); store.set('fams', [...met]); } toast(`Vague ${sim.wave} : ${sim.cur.name}`, neuf.length ? neuf.slice(0, 2).map(f => `${FAMS[f].nm} : ${FAMS[f].tx}`).join(' ') : ''); } buy = false; vise = null; panel(); }
-function audio() { if (!ac) try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch { } if (ac && ac.state === 'suspended') ac.resume(); }
+function audio() { Son.start(); }
 
 // ---------- Saisie ----------
 const loc = e => { const r = gl.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
@@ -416,7 +410,7 @@ addEventListener('keydown', e => {
 });
 function togglePause() { paused = !paused; $('pause').classList.toggle('on', paused); if (paused) toast('Pause'); }
 $('pause').onclick = togglePause; $('spd').onclick = () => { speed = speed % 3 + 1; $('spd').textContent = 'x' + speed; $('spd').classList.toggle('on', speed > 1); };
-const mute = () => { $('snd').style.opacity = muted ? .45 : 1; $('snd').style.textDecoration = muted ? 'line-through' : 'none'; $('snd').setAttribute('aria-pressed', !muted); }; mute(); $('snd').style.fontSize = '14px'; $('snd').onclick = () => { muted = !muted; store.set('mute', muted); audio(); mute(); };
+const mute = () => { $('snd').style.opacity = muted ? .45 : 1; $('snd').style.textDecoration = muted ? 'line-through' : 'none'; $('snd').setAttribute('aria-pressed', !muted); }; mute(); $('snd').style.fontSize = '14px'; $('snd').onclick = () => { muted = !muted; store.set('mute', muted); audio(); Son.mute(muted); mute(); };
 // Plein écran : seulement le jeu, sans rien autour
 const canFull = !!document.documentElement.requestFullscreen;
 async function full() { try { if (document.fullscreenElement) await document.exitFullscreen(); else await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); } catch { toast('Plein écran bloqué ici : ouvre le lien dans ton navigateur, puis F11'); } }
@@ -471,7 +465,7 @@ function frame(now) {
   evoBar(); markStep(); floatStep(run ? rd : 0);
   let m = mouse && toWorld(mouse.x, mouse.y); if (m && buy && !vise) m = sim.snap(m.x, m.y) || m; ui.placing = buy && !vise;
   ui.ghost = vise || m && buy && sim.L.cap ? armeGhost(m) : m && buy ? { cannon: true, x: m.x, y: m.y, r: FORMS.boulet.range * (canBuildAt(m.x, m.y) && highAt(m.x, m.y) ? 1.18 : 1), ok: sim.canPlace(m.x, m.y) } : m && wallK !== null ? wallA && !(wallA.neuf && Math.hypot(mouse.x - wallA.sx, mouse.y - wallA.sy) < 14) ? { start: 1, plan: sim.wallLine(wallA.x, wallA.y, m.x, m.y) } : { start: 0, x: m.x, y: m.y, why: sim.wallStart(m.x, m.y) } : null; if (ui.ghost && ui.ghost.why !== undefined) ui.ghost.ok = !ui.ghost.why; traceTag(ui.ghost); ui.sdt = run ? rd * speed : 0;
-  stage.classList.toggle('placing', buy || !!vise || wallK !== null); sounds(); R.cam = { x: cam.x, y: cam.y, z: cam.z * gl.width / VW }; R.consume(sim); R.draw(sim, run ? rd * Math.min(speed, 2) : 0, ui); badges();
+  stage.classList.toggle('placing', buy || !!vise || wallK !== null); sounds(); R.cam = { x: cam.x, y: cam.y, z: cam.z * gl.width / VW }; Son.frame(sim, cam, VW, VH, R.sun, R.ground.look, run); R.consume(sim); R.draw(sim, run ? rd * Math.min(speed, 2) : 0, ui); badges();
   if (hb % 30 === 0) ui.paths = sim.state === 'build' && sim.H.info > 1 ? findPaths() : null;
   if (++hb % 6 === 0) { hud(); panel(); hoverMob(rd * 6); } if (hb % 8 === 0) { miniDraw(); dial(); }
 }
@@ -479,7 +473,7 @@ window.__orcs = { get sim() { return sim; }, get R() { return R; }, cam, fresh, 
 const oops = e => { console.error(e); open('end', '<h1>Impossible de lancer le jeu</h1><p></p>'); $('dlg').querySelector('p').textContent = /^image /.test(e.message) ? 'Une image n’a pas pu être chargée. Recharge la page pour réessayer.' : 'Ce navigateur ne propose pas WebGL2. Essaie une version récente de Chrome, Edge, Firefox ou Safari.'; };
 (async () => {
   open('load', '<h1>Marée d\'orcs</h1><p>Les armées se rassemblent…</p><div class="bar ld"><i></i></div>');
-  try { resize(); await loadAll(['monstres', 'decor', 'grass', 'dirt', 'falaise', 't_base_1', 'nature', 'nature_n'], u => { const b = $('dlg').querySelector('.ld i'); if (b) b.style.width = u * 100 + '%'; }); R = new Renderer(gl); resize(); $('dig').prepend(wallIcon(1, 112)); title(); requestAnimationFrame(frame); }
+  try { resize(); await loadAll(['monstres', 'decor', 'grass', 'dirt', 'dirt_n', 'gravier', 'gravier_n', 'falaise', 't_base_1', 'nature', 'nature_n'], u => { const b = $('dlg').querySelector('.ld i'); if (b) b.style.width = u * 100 + '%'; }); R = new Renderer(gl); resize(); $('dig').prepend(wallIcon(1, 112)); title(); requestAnimationFrame(frame); }
   catch (e) { oops(e); }
 })();
 }
