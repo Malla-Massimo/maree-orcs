@@ -392,10 +392,10 @@ gl.addEventListener('pointerup', e => {
   if (vise) { if (moved < 90) { aimAt(p); aimDone(e.shiftKey); } return; }
   if (moved > 6) return;
   if (wallK !== null) { snd('no'); toast(sim.wallStart(p.x, p.y)); return; }
-  const pose = buy && sim.snap(p.x, p.y); if (pose) { p.x = pose.x; p.y = pose.y; }   // aimantée à la place libre la plus proche
+  const pose = buy && sim.snap(p.x, p.y, tenu && tenu.pose); if (pose) { p.x = pose.x; p.y = pose.y; }   // aimantée à la place libre la plus proche
   if (buy && sim.L.cap) {
     const no = sim.gold < price() ? 'Pas assez d’or' : sim.canPlace(p.x, p.y) ? '' : sim.full() ? `Limite atteinte : ${sim.L.cap} tourelles` : CAVES.some(c => Math.hypot(c.x - p.x, c.y - p.y) < MAP.safe) ? 'Trop près d’une grotte' : bil(SDF, p.x, p.y) > -6 ? 'Pose-la en hauteur, sur la roche' : 'Impossible de construire ici'; if (no) { snd('no'); toast(no); return; }
-    vise = { x: p.x, y: p.y, dir: sim.face(p.x, p.y) }; if (oriented(arme)) { snd('shot'); panel(true); } else aimDone(e.shiftKey); return;
+    vise = { x: p.x, y: p.y, dir: sim.face(p.x, p.y, tenu ? tenu.dir : undefined) }; if (oriented(arme)) { snd('shot'); panel(true); } else aimDone(e.shiftKey); return;
   }
   if (buy) { const t = sim.place(p.x, p.y); if (!t) { snd('no'); toast(sim.gold < sim.cost() ? 'Pas assez d’or' : CAVES.some(c => Math.hypot(c.x - p.x, c.y - p.y) < MAP.safe) ? 'Trop près d’une grotte' : bil(SDF, p.x, p.y) > 0 ? 'Pose-la en hauteur, sur une terrasse' : 'Pas assez de place ici'); return; } snd('buy'); if (!e.shiftKey || sim.gold < sim.cost()) buy = false; panel(true); autosave(); return; }
   let b = null, bd = 1; for (const t of sim.towers) { const d0 = ((t.x - p.x) ** 2 + (t.y - p.y) ** 2) / Math.max(30, 24 / cam.z, cannonFoot(t) * 1.4) ** 2, z = towerSize(t), g = cannonGrow(t), on = Math.abs(t.x - p.x) < z.w * g * .36 && p.y < t.y && p.y > t.y - z.h * g * .92 ? .9 : 2; for (const d of [d0, on]) if (d < bd) { bd = d; b = t; } } ui.sel = b; ui.wall = null; if (!b) ui.wall = wallUnder(p); panel(); if (b) { side.scrollTop = 0; if (sim.can(b, 'vague')) cards(b, 'vague'); else if (sim.can(b, 'victimes')) cards(b, 'victimes'); }
@@ -445,10 +445,16 @@ function badges() {   // les pourcentages suivent leur porte ; hors champ, ils r
   const l = $('gates').children; for (let i = 0; i < l.length; i++) { const g = GATES[i], ox = MAP.ring ? Math.cos(g.a) * 62 : -72, oy = MAP.ring ? Math.sin(g.a) * 46 : 0, x = (g.x + ox - cam.x) * cam.z + VW / 2, y = (g.y + oy - cam.y) * cam.z + VH / 2, cx = Math.max(30, Math.min(VW - 30, x)), cy = Math.max(76, Math.min(VH - 96, y)); l[i].style.opacity = x === cx && y === cy ? 1 : .6; l[i].style.transform = `translate(${cx}px,${cy}px) translate(-50%,-50%)`; }
   const k = $('caves').children; for (let i = 0; i < k.length; i++) { const c = CAVES[i], x = (c.x + c.dx * 95 - cam.x) * cam.z + VW / 2, y = (c.y + (c.dy ? c.dy * 110 : -92) - cam.y) * cam.z + VH / 2, cx = Math.max(88, Math.min(VW - 88, x)), cy = Math.max(100, Math.min(VH - 150, y)); k[i].style.opacity = x === cx && y === cy ? 1 : .72; k[i].style.transform = `translate(${cx}px,${cy}px) translate(-50%,-50%)`; }
 }
+// L'aperçu suit le pointeur. Quand la place permise est à côté, il s'y décale en douceur : c'est l'écart avec le pointeur qui glisse, donc aucun retard en terrain libre.
+let tenu = null;
+function apercu(m, rd) {
+  const pose = sim.snap(m.x, m.y, tenu && tenu.pose), q = pose || m, k = tenu ? 1 - Math.exp(-rd * 16) : 1, t = tenu || (tenu = { ex: 0, ey: 0, room: 0 }), room = pose ? roomDoux(q.x, q.y) : t.room || 60;
+  t.pose = pose; t.ex += (q.x - m.x - t.ex) * k; t.ey += (q.y - m.y - t.ey) * k; t.room = t.room ? t.room + (room - t.room) * k * .5 : room; return { x: m.x + t.ex, y: m.y + t.ey, ok: !!pose, room: t.room, pose };
+}
 // aperçu d'une arme : sa portée, ou tout ce que son rayon et ses flammes vont balayer
 function armeGhost(m) {
-  const v = vise, t = v && v.t, k = t ? t.arme : arme, A = ARMES[k], F = FORMS[A.form || 'boulet'], S = t ? t.st : null, x = v ? v.x : m.x, y = v ? v.y : m.y, r = S ? S.range : F.range, g = { cannon: !t, arme: k, x, y, r, min: F.min, ok: v ? sim.aimOk(x, y, k, v.dir) : sim.canPlace(x, y) }; if (!F.fix || !v && !g.ok) return g;
-  g.dir = v ? v.dir : sim.face(x, y); if (S) g.st = S; if (F.kind === 'laser') g.rays = S ? sim.beams({ ...t, dir: g.dir }) : [rayon(MAP, x, y, g.dir, r, F.reb)].filter(Boolean); return g;
+  const v = vise, t = v && v.t, k = t ? t.arme : arme, A = ARMES[k], F = FORMS[A.form || 'boulet'], S = t ? t.st : null, x = v ? v.x : m.x, y = v ? v.y : m.y, r = S ? S.range : F.range, g = { cannon: !t, arme: k, x, y, r, min: F.min, ok: v ? sim.aimOk(x, y, k, v.dir) : !!m.ok, room: v ? 0 : m.room }; if (!F.fix || !v && !g.ok) return g;
+  g.dir = v ? v.dir : sim.face(x, y, tenu ? tenu.dir : undefined); if (!v && tenu) tenu.dir = g.dir; if (S) g.st = S; if (F.kind === 'laser') g.rays = S ? sim.beams({ ...t, dir: g.dir }) : [rayon(MAP, x, y, g.dir, r, F.reb)].filter(Boolean); return g;
 }
 let lt = performance.now(), acc = 0, hb = 0;
 // Mesure la durée moyenne d'une image par tranches d'une seconde et demie (au moins 2 images), et baisse la qualité si ça rame.
@@ -468,8 +474,8 @@ function frame(now) {
   }
   if (held.size && !modal) { const v = 900 * rd / cam.z; cam.x += (held.has('ArrowRight') - held.has('ArrowLeft')) * v; cam.y += (held.has('ArrowDown') - held.has('ArrowUp')) * v; clampCam(); }
   evoBar(); markStep(); floatStep(run ? rd : 0);
-  let m = mouse && toWorld(mouse.x, mouse.y); if (m && buy && !vise) m = sim.snap(m.x, m.y) || m; ui.placing = buy && !vise;
-  ui.ghost = vise || m && buy && sim.L.cap ? armeGhost(m) : m && buy ? { cannon: true, x: m.x, y: m.y, r: FORMS.boulet.range * (canBuildAt(m.x, m.y) && highAt(m.x, m.y) ? 1.18 : 1), ok: sim.canPlace(m.x, m.y) } : m && wallK !== null ? wallA && !(wallA.neuf && Math.hypot(mouse.x - wallA.sx, mouse.y - wallA.sy) < 14) ? { start: 1, plan: sim.wallLine(wallA.x, wallA.y, m.x, m.y) } : { start: 0, x: m.x, y: m.y, why: sim.wallStart(m.x, m.y) } : null; if (ui.ghost && ui.ghost.why !== undefined) ui.ghost.ok = !ui.ghost.why; traceTag(ui.ghost); ui.sdt = run ? rd * speed : 0;
+  let m = mouse && toWorld(mouse.x, mouse.y); if (m && buy && !vise) m = apercu(m, rd); else tenu = null; ui.placing = buy && !vise;
+  ui.ghost = vise || m && buy && sim.L.cap ? armeGhost(m) : m && buy ? { cannon: true, x: m.x, y: m.y, r: FORMS.boulet.range * (canBuildAt(m.x, m.y) && highAt(m.x, m.y) ? 1.18 : 1), ok: m.ok, room: m.room } : m && wallK !== null ? wallA && !(wallA.neuf && Math.hypot(mouse.x - wallA.sx, mouse.y - wallA.sy) < 14) ? { start: 1, plan: sim.wallLine(wallA.x, wallA.y, m.x, m.y) } : { start: 0, x: m.x, y: m.y, why: sim.wallStart(m.x, m.y) } : null; if (ui.ghost && ui.ghost.why !== undefined) ui.ghost.ok = !ui.ghost.why; traceTag(ui.ghost); ui.sdt = run ? rd * speed : 0;
   stage.classList.toggle('placing', buy || !!vise || wallK !== null); sounds(); R.cam = { x: cam.x, y: cam.y, z: cam.z * gl.width / VW }; Son.frame(sim, cam, VW, VH, R.sun, R.ground.look, run); R.consume(sim); R.draw(sim, run ? rd * Math.min(speed, 2) : 0, ui); badges();
   if (hb % 30 === 0) ui.paths = sim.state === 'build' && sim.H.info > 1 ? findPaths() : null;
   if (++hb % 6 === 0) { hud(); panel(); hoverMob(rd * 6); } if (hb % 8 === 0) { miniDraw(); dial(); }

@@ -314,7 +314,7 @@ void main(){ vec2 q=l; float ph=f.x,am=f.y;
     this.rays(sim, t, dt); this.flush(this.atlas);
     // tours et décor, mélangés du fond vers l'avant
     const list = sim.towers.filter(w => w.x > x0 - 160 && w.x < x1 + 160 && w.y > y0 - 60 && w.y < y1 + 220).sort((a, b) => a.y - b.y);
-    const g = ui.ghost, plain = g && g.cannon && (g.arme && ARMES[g.arme].form ? { id: 0, arme: g.arme, ups: [], ess: [], made: [], lvl: 1, dna: 0, sty: ARMES[g.arme].sty, form: ARMES[g.arme].form, col: ARMES[g.arme].col } : { id: 0, ups: [], ess: [], made: [], lvl: 1, sty: null, form: 'boulet', col: '#e2574c' }); if (plain) plain.room = roomAt(g.x, g.y); for (const w of list) this.cannon(w); if (plain) this.cannon(plain);
+    const g = ui.ghost, plain = g && g.cannon && (g.arme && ARMES[g.arme].form ? { id: 0, arme: g.arme, ups: [], ess: [], made: [], lvl: 1, dna: 0, sty: ARMES[g.arme].sty, form: ARMES[g.arme].form, col: ARMES[g.arme].col } : { id: 0, ups: [], ess: [], made: [], lvl: 1, sty: null, form: 'boulet', col: '#e2574c' }); if (plain) plain.room = g.room || roomAt(g.x, g.y); for (const w of list) this.cannon(w); if (plain) this.cannon(plain);
     if (this.canDirty) { this.canDirty = false; gl.bindTexture(gl.TEXTURE_2D, this.canT); gl.generateMipmap(gl.TEXTURE_2D); }
     const bounce = w => { let g = this.grow.get(w.id); if (!g) this.grow.set(w.id, g = { lvl: w.lvl, t: 9 }); if (w.lvl > g.lvl) g.t = 0; g.lvl = w.lvl; g.t += dt || (g.t < 1 ? 1 / 60 : 0); return g.t; };
     // orbes des éléments, en orbite autour de la tour
@@ -359,7 +359,7 @@ void main(){ vec2 q=l; float ph=f.x,am=f.y;
     else if (g && g.min) this.rings(g.x, g.y, g.r, g.min, g.ok ? '#ffffff' : '#ff3b2e', .95);
     else if (g) this.sp('range', g.x, g.y, g.r * 2, g.r * 2, 0, g.cannon ? g.ok ? '#ffffff' : '#ff3b2e' : '#ffe14a', .95);
     this.flush(this.atlas);
-    if (plain && g.ok) for (const [d, a] of [[2, .9], [1.9, .35]]) this.sp('ring', g.x, g.y + 2, plain.room * d, plain.room * d * PLAT, 0, '#ffd45e', a, .3); if (plain) this.flush(this.atlas);   // la place que prendra la tour au dernier niveau
+    if (plain && g.ok) for (const [d, a] of [[2, .9], [1.9, .35]]) this.sp('ring', g.x, g.y + 2, 50 * d, 50 * d * PLAT, 0, '#ffd45e', a, .3); if (plain) this.flush(this.atlas);   // son emplacement, toujours de la même taille
     if (plain) { this.tower(plain, g.x, g.y, cannonGrow(plain), 0, 1, .15, .1, g.ok ? 0 : .55, .9); this.flush(this.canT); }
     if (this.rt) { this.flush(this.atlas); this.gpu.draw(this, sim, dt, sun, cx, cy, z, od, nv); this.view(cx, cy, z, cv.width, cv.height, 1); }
     this.sky(sim, dt); if (this.rt) this.life(dt, sun); this.flush(this.atlas); if (this.rt) { this.lin = 0; this.rt = false; this.fx.end(cv.width, cv.height, sun.night); }

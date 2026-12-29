@@ -53,6 +53,8 @@ const CLEAR = 96;   // terrain qu'une tour neuve demande autour d'elle, en plus 
 const cannonZone = t => cannonFoot(t) + (MAP.L.cap ? 26 : CLEAR);   // cartes à goulots : le nombre de tours est limité, elles peuvent se serrer
 // place pour une tour en x, y : la demi-largeur qu'elle peut atteindre sans dépasser sa terrasse. Tout le carré autour du point doit être permis.
 const roomAt = (x, y) => { if (!(x > 20 && y > 20 && x < MAP.w - 20 && y < MAP.h - 20)) return 0; const k = (y / C | 0) * GW + (x / C | 0); return Math.min(BUILD[k], BUILD[k + 1], BUILD[k + GW], BUILD[k + GW + 1]); }, canBuildAt = (x, y) => roomAt(x, y) > 0;
+// comme roomAt, mais sans marches d'une case à l'autre : pour l'aperçu
+const roomDoux = (x, y) => { if (!roomAt(x, y)) return 0; const i = x / C | 0, j = y / C | 0, u = x / C - i, v = y / C - j, k = j * GW + i; return (BUILD[k] * (1 - u) + BUILD[k + 1] * u) * (1 - v) + (BUILD[k + GW] * (1 - u) + BUILD[k + GW + 1] * u) * v; };
 const highAt = (x, y) => HIGH[Math.round(y / C) * GW + Math.round(x / C)] > 0;
 
 // étape d'une tour, de 0 (canon de base) à 4
@@ -462,17 +464,21 @@ class Sim {
   // ---------- Tourelles ----------
   full() { return !!this.L.cap && this.towers.length >= this.L.cap; }
   canPlace(x, y) { return !this.full() && canBuildAt(x, y) && !this.walls.some(w => this.wallDist(w, x, y)[0] < 48) && !this.towers.some(t => (t.x - x) ** 2 + (t.y - y) ** 2 < cannonZone(t) ** 2); }
-  // la place permise la plus proche du pointeur, sur la même terrasse : la tour s'y aimante au lieu d'être refusée au bord
-  snap(x, y) {
-    if (this.full()) return null;
-    if (this.canPlace(x, y)) {   // sur les îlots, la tour glisse un peu vers l'endroit le plus large, pour avoir la place de grandir
-      let b = { x, y }, v = roomAt(x, y); if (!this.L.cap) for (let d = 10; d <= 50; d += 10) for (let i = 0; i < 16; i++) { const X = x + Math.cos(i * .3927) * d, Y = y + Math.sin(i * .3927) * d, r = roomAt(X, Y) - d * .35; if (r > v + 2 && this.canPlace(X, Y)) { v = r; b = { x: X, y: Y }; } } return b;
-    } const roc = bil(SDF, x, y) < 0, far = roc ? 130 : 60, pas = (X, Y) => { let v = roc; for (let i = 1; i <= 8; i++) { const s = bil(SDF, x + (X - x) * i / 8, y + (Y - y) * i / 8) < 0; if (v && !s) return false; v = s; } return true; };
-    for (let d = 6; d <= far; d += 6) { let b = null, br = 0; for (let i = 0, n = Math.ceil(d * .8) + 6; i < n; i++) { const X = x + Math.cos(i / n * 6.2832) * d, Y = y + Math.sin(i / n * 6.2832) * d, r = roomAt(X, Y); if (r > br && this.canPlace(X, Y) && pas(X, Y)) { b = { x: X, y: Y }; br = r; } } if (b) return b; } return null;
+  // La place d'une tour : exactement sous le pointeur si c'est permis, sinon la place permise la plus proche. Rien d'autre ne la déplace : elle suit le pointeur sans sauter.
+  // avant : la place montrée juste avant. Entre deux places aussi proches (deux terrasses, les deux côtés d'un mur), on garde le même côté.
+  snap(x, y, avant) {
+    if (this.full()) return null; if (this.canPlace(x, y)) return { x, y }; if (this.towers.some(t => Math.hypot(t.x - x, t.y - y) < 42)) return null;   // pointeur sur une tour : rien à proposer
+    const roc = bil(SDF, x, y) < 0, far = (roc ? 110 : 50) + (avant ? 16 : 0), pas = (X, Y) => { let v = roc; for (let i = 1; i <= 8; i++) { const s = bil(SDF, x + (X - x) * i / 8, y + (Y - y) * i / 8) < 0; if (v && !s) return false; v = s; } return true; };
+    const L = [], ajoute = (X, Y) => { const d = Math.hypot(X - x, Y - y); if (d <= far) L.push([d - (avant && Math.hypot(X - avant.x, Y - avant.y) < 45 ? 16 : 0), X, Y]); };
+    for (let j = Math.max(2, Math.floor((y - far) / C)); j <= Math.min(MAP.gh - 3, (y + far) / C); j++) for (let i = Math.max(2, Math.floor((x - far) / C)); i <= Math.min(GW - 3, (x + far) / C); i++) if (roomAt(i * C + 5, j * C + 5) > 0) { const X = Math.max(i * C, Math.min(i * C + C - .01, x)), Y = Math.max(j * C, Math.min(j * C + C - .01, y)); ajoute(X, Y); if (this.towers.length || this.walls.length) ajoute(i * C + 5, j * C + 5); }
+    // le long d'une tour déjà posée, on glisse sur le cercle de sa place
+    for (const t of this.towers) { const z = cannonZone(t) + .5, d = Math.hypot(t.x - x, t.y - y); if (d < z + far) { const a = Math.atan2(y - t.y, x - t.x); for (let k = -30; k <= 30; k++) { const q = a + k * .05; ajoute(t.x + Math.cos(q) * z, t.y + Math.sin(q) * z); } } }
+    L.sort((a, b) => a[0] - b[0]); for (const [, X, Y] of L) if (this.canPlace(X, Y) && pas(X, Y)) return { x: X, y: Y }; return null;
   }
   cost(arme) { return Math.round(BASE.cost * (arme ? ARMES[arme].k : 1) * Math.pow(1 + BAL.cost / this.eco, this.towers.length) / 5) * 5; }
   // direction par défaut d'une arme orientée : droit vers le couloir le plus proche
-  face(x, y) { let b = 0, bd = 1e9; for (let i = 0; i < 48; i++) { const a = i / 48 * 6.2832; for (let d = 0; d < 170; d += 5) if (bil(SDF, x + Math.cos(a) * d, y + Math.sin(a) * d) > 6) { if (d < bd - 2) { bd = d; b = a; } break; } } return b; }
+  face(x, y, avant) { let b = 0, bd = 1e9; if (avant !== undefined) for (let d = 0; d < 170; d += 5) if (bil(SDF, x + Math.cos(avant) * d, y + Math.sin(avant) * d) > 6) { b = avant; bd = d - 12; break; }   // la direction déjà montrée est gardée tant qu'une autre n'est pas nettement plus courte
+    for (let i = 0; i < 48; i++) { const a = i / 48 * 6.2832; for (let d = 0; d < 170; d += 5) if (bil(SDF, x + Math.cos(a) * d, y + Math.sin(a) * d) > 6) { if (d < bd - 2) { bd = d; b = a; } break; } } return b; }
   // les rayons d'un laser : un seul, ou un éventail avec les tirs en plus
   beams(t) { const S = t.st, F = FORMS[t.form], n = Math.round(S.count), l = []; for (let k = 0; k < n; k++) { const p = rayon(MAP, t.x, t.y, t.dir + (k ? (k % 2 ? 1 : -1) * Math.ceil(k / 2) * .13 : 0), S.range, F.reb); if (p) l.push(p); } return l; }
   aimOk(x, y, arme, dir) { return !ARMES[arme] || !ARMES[arme].form || FORMS[ARMES[arme].form].kind !== 'laser' || !!rayon(MAP, x, y, dir, 900, 0); }
@@ -957,11 +963,11 @@ class Sim {
     o.walls = p.walls.map(w => { const a = o.walls.find(b => K.every(k => b[k] === w[k])); return { ...w, kills: a ? a.kills : 0 }; }); o.gold = this.depart.gold - this.frais; return o;
   }
   relance(s) { const o = JSON.parse(JSON.stringify(s)); o.tries = this.tries + 1; o.relances = this.relances + 1; o.hp = Math.max(s.hp, Math.round(this.maxHp * Math.min(1, .25 + .25 * o.tries))); return o; }
-  save() { return { v: 13, tries: this.tries, relances: this.relances, hard: this.hard, horde: this.horde, walls: this.walls.map(({ x1, y1, x2, y2, lvl, inv, kills }) => ({ x1, y1, x2, y2, lvl, inv, kills })), combos: this.combos, deck: this.deck, evo: this.evo, level: this.L.id, gold: this.gold, hp: this.hp, maxHp: this.maxHp, wave: this.wave, kills: this.kills, leaks: this.leaks, winWave: this.winWave, ordC: this.ordC, ordG: this.ordG, towers: this.towers.map(({ arme, dir, x, y, lvl, ups, ess, made, goal, medals, fresh, hands, wk, bought, inv, mode, userMode, kills, kw, dealt, sty, arm, pal, dna, skins }) => ({ arme, dir, sty, arm, pal, dna, skins, x, y, lvl, ups, ess, made, goal, medals, fresh, hands, wk, bought, inv, mode, userMode, kills, kw, dealt })) }; }
+  save() { return { v: 14, tries: this.tries, relances: this.relances, hard: this.hard, horde: this.horde, walls: this.walls.map(({ x1, y1, x2, y2, lvl, inv, kills }) => ({ x1, y1, x2, y2, lvl, inv, kills })), combos: this.combos, deck: this.deck, evo: this.evo, level: this.L.id, gold: this.gold, hp: this.hp, maxHp: this.maxHp, wave: this.wave, kills: this.kills, leaks: this.leaks, winWave: this.winWave, ordC: this.ordC, ordG: this.ordG, towers: this.towers.map(({ arme, dir, x, y, lvl, ups, ess, made, goal, medals, fresh, hands, wk, bought, inv, mode, userMode, kills, kw, dealt, sty, arm, pal, dna, skins }) => ({ arme, dir, sty, arm, pal, dna, skins, x, y, lvl, ups, ess, made, goal, medals, fresh, hands, wk, bought, inv, mode, userMode, kills, kw, dealt })) }; }
   load(s) {
     if (!(s.v > 3)) { s.deck = null; for (const o of s.towers) o.hands = {}; }   // partie d'avant les nouveaux styles
-    for (const k of ['evo', 'gold', 'hp', 'maxHp', 'wave', 'kills', 'leaks', 'winWave', 'ordC', 'ordG']) this[k] = s[k]; this.tries = s.tries || 0; this.relances = s.relances || 0; if (!(s.v > 10)) { this.hp = Math.max(1, Math.round(s.hp / s.maxHp * this.H.pv)); this.maxHp = this.H.pv; } this.next = null; this.combos = s.combos || {}; if (!(s.v > 4)) { this.gold = Math.min(this.gold, 700); this.next = null; } for (const w of s.walls || []) if (s.v > 12 || (s.v > 7 && s.v < 12 && this.L.cap)) this.addWall(w, w); else this.gold += w.inv || 0; if (!this.next) this.next = this.genWave(this.wave + 1);
-    if (!(s.v > 12)) for (const [i, o] of s.towers.entries()) {   // les cartes ont changé de forme : chaque tour va sur la place libre la plus proche, sinon elle est remboursée
+    for (const k of ['evo', 'gold', 'hp', 'maxHp', 'wave', 'kills', 'leaks', 'winWave', 'ordC', 'ordG']) this[k] = s[k]; this.tries = s.tries || 0; this.relances = s.relances || 0; if (!(s.v > 10)) { this.hp = Math.max(1, Math.round(s.hp / s.maxHp * this.H.pv)); this.maxHp = this.H.pv; } this.next = null; this.combos = s.combos || {}; if (!(s.v > 4)) { this.gold = Math.min(this.gold, 700); this.next = null; } for (const w of s.walls || []) if (s.v > 13 || (s.v > 7 && s.v !== 12 && this.L.cap)) this.addWall(w, w); else this.gold += w.inv || 0; if (!this.next) this.next = this.genWave(this.wave + 1);
+    if (!(s.v > 13)) for (const [i, o] of s.towers.entries()) {   // les cartes ont changé de forme : chaque tour va sur la place libre la plus proche, sinon elle est remboursée
       const old = this.towers; this.towers = s.towers.slice(0, i).filter(q => q.x !== null); let p = null; for (let d = 0; d < 2400 && !p; d += 20) for (let a = 0, n = 1 + d / 12 | 0; a < n && !p; a++) { const x = o.x + Math.cos(a / n * 6.283) * d, y = o.y + Math.sin(a / n * 6.283) * d; if (this.canPlace(x, y) && (!o.arme || this.aimOk(x, y, o.arme, o.dir))) p = [x, y]; } this.towers = old; if (p) [o.x, o.y] = p; else { o.x = null; this.gold += o.inv || 0; }
     }
     s.towers = s.towers.filter(o => o.x !== null);
