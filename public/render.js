@@ -62,7 +62,7 @@ void main(){ vec2 q=l; float ph=f.x,am=f.y;
       // une ligne par famille et par rôle : images, hauteur à l'écran, largeur, ancres
       const H = [25, 25, 31, 38, 60, 37, 122], mk = (n, h) => { const fr = uv(n) ? [uv(n)] : [0, 1, 2, 1].map(i => uv(n + '_' + i)), a = fr[0][4]; return { fr, g: GAIT[n] || (fr.length > 1 ? [0, 0] : [1, 1]), h: h * (a > 1.12 ? Math.pow(1.12 / a, .55) : 1) }; };
       this.mob = FAMS.map(f => ROLES.map((r, i) => mk(f.id + '_' + r, H[i] * (i === 6 ? 1 : i === 4 ? .82 : .72) * (f.fly ? 1.15 : 1)))); this.uSpr = {}; for (const k in UNIT_SPR) this.uSpr[k] = mk(UNIT_SPR[k][0], SUMMONS[k].size * 1.06); }
-    for (const n in SPR.nat.s) { const s = SPR.deco.s[n] = SPR.nat.s[n], W = SPR.nat.w, H = SPR.nat.h, u = this.S[n] = [s[0] / W, s[1] / H, (s[0] + s[2]) / W, (s[1] + s[3]) / H]; u.nat = /^N(roche|ardoise|gres|glace|basalte|violet|rousse|marche)_/.test(n) ? 2 : /cristal/.test(n) ? 3 : 1; }
+    for (const n in SPR.nat.s) { const s = SPR.deco.s[n] = SPR.nat.s[n], W = SPR.nat.w, H = SPR.nat.h, u = this.S[n] = [s[0] / W, s[1] / H, (s[0] + s[2]) / W, (s[1] + s[3]) / H]; u.nat = /^N(roche|ardoise|gres|glace|basalte|violet|rousse|marche|lezard|serpent|lapin)_/.test(n) ? 2 : /cristal/.test(n) ? 3 : 1; }
     this.fx = new Lumiere(gl); this.qual = this.qual || 'haute'; this.gdata = this.gdata || new Float32Array(MAXI * F); this.gy = NaN; this.gt = 0; this.gl_ = []; this.gk = 0; for (const [u, n] of [[9, 'nature'], [10, 'nature_n']]) { gl.activeTexture(gl.TEXTURE0 + u); this.tex(IMG[n], 0, 0, true); const e = gl.getExtension('EXT_texture_filter_anisotropic'); } gl.activeTexture(gl.TEXTURE0);
     this.atlas = this.tex(this.A.cv, 0, 0, true); this.mobT = this.tex(IMG.monstres, 0, 0, true); this.canT = this.tex(null, CW * CX, CH * CY, true); this.fbo = gl.createFramebuffer(); this.dec = this.zoneT = null; this.bigT = {}; this.big_ = new Set(); this.gpu = new Poussiere(gl); this.ground = new Ground(gl); this.pr = pr; this.forget();
   }
@@ -73,7 +73,7 @@ void main(){ vec2 q=l; float ph=f.x,am=f.y;
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); return t;
   }
   setMap(map) {
-    const gl = this.gl; this.map = map; for (const t of [this.dec, this.zoneT]) if (t) gl.deleteTexture(t); this.ground.set(map); this.bigs(() => { });
+    const gl = this.gl; this.map = map; for (const t of [this.dec, this.zoneT]) if (t) gl.deleteTexture(t); this.ground.set(map); (this.bete = this.bete || new Faune()).set(map); this.bigs(() => { });
     this.dw = Math.min(2048, map.w); this.dh = Math.round(this.dw * map.h / map.w); this.dec = this.tex(null, this.dw, this.dh);
     this.corpses = []; if (this.sol === undefined) this.sol = .1;
     const z = mkCv(map.gw, map.gh), c = z.getContext('2d'), im = c.createImageData(map.gw, map.gh);
@@ -269,7 +269,7 @@ void main(){ vec2 q=l; float ph=f.x,am=f.y;
     const x0 = this.x0 = cx - cv.width / 2 / z, x1 = this.x1 = cx + cv.width / 2 / z, y0 = this.y0 = cy - cv.height / 2 / z, y1 = this.y1 = cy + cv.height / 2 / z;
     const layer = (T, w, h, ox = 0) => { this.q(FULL, w / 2 + ox, h / 2 + ox, w, h, 0, 0, 0, 0, 0, 1, 0); this.flush(T); }, gr = this.ground;
     gr.pbr = this.rt; gr.time = this.clock; gr.sun = sun.dir; gr.skyC = [.45 + sun.c[0] * .3, .55 + sun.c[1] * .3, .66 + sun.c[2] * .28]; gr.rivers(sim.walls, this.clock);
-    gr.draw(this.cam2 = { x: cx, y: cy, z }, cv.width, cv.height, 1); this.view(cx, cy, z, cv.width, cv.height, 1); if (ui.placing) layer(this.zoneT, M.gw * M.c, M.gh * M.c, -M.c / 2); layer(this.dec, M.w, M.h); this.carpet(sim.walls); gr.cliffs(this.cam2, cv.width, cv.height, 1); this.view(cx, cy, z, cv.width, cv.height, 1); this.roches();
+    gr.draw(this.cam2 = { x: cx, y: cy, z }, cv.width, cv.height, 1); this.view(cx, cy, z, cv.width, cv.height, 1); if (ui.placing) layer(this.zoneT, M.gw * M.c, M.gh * M.c, -M.c / 2); layer(this.dec, M.w, M.h); this.carpet(sim.walls); gr.cliffs(this.cam2, cv.width, cv.height, 1); this.view(cx, cy, z, cv.width, cv.height, 1); this.roches(); if (dt && !this.calm) this.bete.step(Math.min(dt, .05), sim.towers); this.bete.draw(this); this.flush(this.atlas);
     this.under = []; this.over = []; const extra = []; for (const w of sim.walls) this.wall(w, extra, ui, dt, sim);
     if (ui.paths) this.paths(ui.paths);
     this.zoneL = sim.zones; for (const o of sim.zones) if (o.x + o.r * 3 > x0 && o.x - o.r * 3 < x1 && o.y + o.r * 3 > y0 && o.y - o.r * 3 < y1) this.zone(o, t); if (ui.placing) for (const c of M.caves) for (const [d, a] of [[2, .75], [1.96, .3]]) this.sp('range', c.x, c.y, M.safe * d, M.safe * d, 0, '#ff3b2e', a); if (ui.placing) for (const w of sim.towers) this.sp('range', w.x, w.y, cannonZone(w) * 2, cannonZone(w) * 2, 0, '#ff5a3a', .5);
@@ -334,7 +334,7 @@ void main(){ vec2 q=l; float ph=f.x,am=f.y;
       if (U.fly) this.sp('glow', u.x, u.y - U.size * .8, U.size * 1.8, U.size * 1.8, 0, U.col, .35, .9); this.flush(this.atlas); this.gy = u.y; this.gt = h * .3; this.q(f, u.x + u.dir * u.an * U.size * .22 - (.5 - f[5]) * w * u.dir, u.y - hop + (.5 - f[6]) * h, -w * u.dir * (1 + u.an * .12), h * (1 - u.an * .06), 0, .5, 1, .85, gh ? .3 : 0, u.raised ? .8 : 1, gh ? .25 : 0); this.gy = NaN; this.flush(this.mobT);
     } }); }
     for (const w of list) { const c = this.cannon(w); if (c) this.towerCast(w, w.x, w.y, cannonGrow(w)); } this.flush(this.canT);
-    T.push(...extra); if (this.rt) { this.x0 -= RT_M; this.x1 += RT_M; this.y0 -= RT_M; this.y1 += 60; } this.scenery(this.y0, this.y1, T); this.x0 = x0; this.x1 = x1; this.y0 = y0; this.y1 = y1;
+    T.push(...extra); this.bete.file(this, T, sun.night); if (this.rt) { this.x0 -= RT_M; this.x1 += RT_M; this.y0 -= RT_M; this.y1 += 60; } this.scenery(this.y0, this.y1, T); this.x0 = x0; this.x1 = x1; this.y0 = y0; this.y1 = y1;
     // volants, au-dessus de tout
     if (nf) { this.crowd(sim, fly, nf, 1, t, mob); this.flush(this.mobT); }
     for (const f of this.over) f(); this.flush(this.atlas); this.lighting(sim, list, sun, cx, cy, z);

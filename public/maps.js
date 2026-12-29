@@ -86,7 +86,9 @@ function lisse(l, n = 2, d = 11) {
 function terrasse(l, H) {
   const bas = lisse(l), n = bas.length; let f = bas.map((p, i) => { const a = bas[(i + n - 1) % n], b = bas[(i + 1) % n], q = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return Math.max(0, Math.min(1, (a[0] - b[0]) / q * 1.7)); });
   for (let k = 0; k < 2; k++) f = f.map((v, i) => (f[(i + n - 1) % n] + 2 * v + f[(i + 1) % n]) / 4);
-  return { bas, haut: bas.map((p, i) => [p[0], p[1] - H * f[i]]), H };
+  // aux coins, le dessus reste à la hauteur du mur jusqu'à rejoindre le flanc : sans cela il redescendait en pointe et pendait dans le vide
+  const Y = bas.map((p, i) => p[1] - H * f[i]); for (const s of [1, -1]) for (let i = 0; i < n; i++) if (f[i] > .8) for (let k = 1, y = Y[i]; k < n; k++) { const j = ((i + s * k) % n + n) % n; if (f[j] > .8 || bas[j][1] <= y || bas[j][1] > bas[((j - s) % n + n) % n][1] + .01) break; Y[j] = y = Math.min(Y[j], y); }
+  return { bas, haut: bas.map((p, i) => [p[0], p[1] - H * f[i]]), vu: bas.map((p, i) => [p[0], Y[i]]), H };   // haut : pour les règles de pose ; vu : ce qui est dessiné
 }
 // Un étage au milieu d'une grande terrasse : un muret d'un bord à l'autre, qui se fond dans l'herbe aux deux bouts. Même forme qu'une terrasse, mais ouverte ; pas : place des marches
 function etage(t) {
@@ -98,6 +100,8 @@ function etage(t) {
 }
 // Dessus des terrasses et place pour une tour. plein : tout ce qui est hors des contours est de la roche (cartes à goulots). ok(i) : case où l'on peut poser.
 // rim : distance signée au bord du dessus (positive dessus). build : demi-largeur que peut atteindre une tour posée là sans dépasser, 0 si interdit.
+// le contour dessiné remplace celui des règles une fois les places de pose calculées
+function montrer(map, S, W, H) { const m = { ...map }; for (const t of m.terr) t.haut = t.vu; poser(m, S, W, H, 46, () => false); return m.rim; }
 function poser(m, S, W, H, min, ok) {
   const { gw, gh, c, terr, plein } = m, on = new Uint8Array(W * H).fill(plein ? 1 : 0), R = 34, rim = new Float32Array(gw * gh).fill(1e9), build = new Float32Array(gw * gh);
   for (const t of terr) { const k = new Uint8Array(W * H); fillPoly(k, W, H, S, t.haut, 1); for (let i = 0; i < k.length; i++) on[i] ^= k[i]; }
@@ -165,7 +169,7 @@ function buildLevel(L) {
   for (const l of contours(sdf, gw, gh, c, -2)) { let b = null, bn = l.length * .4; for (const o of isl) { const n = l.reduce((s, p) => s + dansPoly(o.poly, p[0], p[1]), 0); if (n > bn) { bn = n; b = o; } } if (b && b.kind === 'isl') { const ys = l.map(p => p[1]), e = Math.max(...ys) - Math.min(...ys); if (b.high && e < 135) b.high = 0; map.terr.push({ ...terrasse(l, b.high ? HAUT2 : Math.max(16, Math.min(HAUT, e * .18))), o: b }); } }
   poser(map, S, W, H, 46, ok);
   // une île sans aucune place devient un bois : ce qui est surélevé est toujours constructible
-  const vu = t => { for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) if (map.build[y * gw + x] && dansPoly(t.haut, x * c, y * c)) return true; return false; }, bon = map.terr.filter(vu); for (const o of isl) if (o.kind === 'isl' && !bon.some(t => t.o === o)) { o.kind = 'forest'; o.high = 0; } map.terr = bon; map.etages = bon.map(etage).filter(Boolean); poser(map, S, W, H, 46, ok); const { build, rim, terr } = map;
+  const vu = t => { for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) if (map.build[y * gw + x] && dansPoly(t.haut, x * c, y * c)) return true; return false; }, bon = map.terr.filter(vu); for (const o of isl) if (o.kind === 'isl' && !bon.some(t => t.o === o)) { o.kind = 'forest'; o.high = 0; } map.terr = bon; map.etages = bon.map(etage).filter(Boolean); poser(map, S, W, H, 46, ok); const { build, terr } = map;
   for (const t of terr) if (t.o.high) { const k = new Uint8Array(W * H); fillPoly(k, W, H, S, t.haut, 1); for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) if (k[Math.min(H - 1, y * 2) * W + Math.min(W - 1, x * 2)]) high[y * gw + x] = 1; }
   // décor
   const deco = []; const free = (x, y) => { const i = Math.min(H - 1, y / S | 0) * W + Math.min(W - 1, x / S | 0); return walk[i] ? 0 : out[i] * S; };
@@ -173,7 +177,7 @@ function buildLevel(L) {
   for (const o of isl) if (o.kind === 'forest') { for (let i = 0; i < Math.round(o.R / 11) + 2; i++) { const a = r() * 6.28, q = Math.sqrt(r()) * .62; const p = o.poly[Math.floor(a / 6.284 * o.poly.length)], X = o.x + (p[0] - o.x) * q, Y = o.y + (p[1] - o.y) * q; if (free(X, Y) > 16) deco.push({ k: r() < .8 ? 'tree' : 'rock', x: X, y: Y, s: .7 + r() * .4, q: r() }); } }
   deco.sort((a, b) => a.y - b.y);
   const flat = []; for (let i = 0; i < w * h / 9000; i++) { const X = r() * w, Y = r() * h, f = free(X, Y); if (f > 12) flat.push({ k: r() < .5 ? 'fl' : 'tuft', x: X, y: Y, q: r() }); else if (!f && r() < .35) flat.push({ k: 'peb', x: X, y: Y, q: r() }); }
-  return { L, w, h, c, gw, gh, sdf, build, rim, terr, etages: map.etages, plein: 0, high, caves, gates, isl, region, safe, deco, flat, ring, cx, cy, theme: THEMES[L.theme] };
+  const rim = montrer(map, S, W, H); return { L, w, h, c, gw, gh, sdf, build, rim, terr, etages: map.etages, plein: 0, high, caves, gates, isl, region, safe, deco, flat, ring, cx, cy, theme: THEMES[L.theme] };
 }
 
 // ---------- Cartes à goulots ----------
@@ -225,12 +229,12 @@ function buildGoulots(L) {
   for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) { const X = x * 2, Y = y * 2, i = y * gw + x; sdf[i] = (sd(X, Y) * 2 + sd(X + 1, Y) + sd(X - 1, Y) + sd(X, Y + 1) + sd(X, Y - 1)) / 6; }
   // on construit sur la roche, à moins de 120 px d'un couloir
   const map = { w, h, gw, gh, c, plein: 1, etages: [], terr: contours(sdf, gw, gh, c, -2).filter(l => !ring || Math.hypot(l[0][0] - cx, l[0][1] - cy) > 240).map(l => terrasse(l, HAUT)) }, loin = (l, R, x, y) => l.every(q => (q.x - x) ** 2 + (q.y - y) ** 2 >= R * R);
-  poser(map, S, W, H, 42, (i, x, y) => !seul[i] && out[i] * S < 120 && loin(caves, safe, x, y) && loin(gates, ring ? 200 : 210, x, y) && (!ring || Math.hypot(x - cx, y - cy) > 230)); const { build, rim, terr } = map;
+  poser(map, S, W, H, 42, (i, x, y) => !seul[i] && out[i] * S < 120 && loin(caves, safe, x, y) && loin(gates, ring ? 200 : 210, x, y) && (!ring || Math.hypot(x - cx, y - cy) > 230)); const { build, terr } = map;
   const free = (x, y) => { const i = Math.min(H - 1, y / S | 0) * W + Math.min(W - 1, x / S | 0); return walk[i] ? 0 : out[i] * S; }, deco = [], flat = [];
   for (let y = 26; y < h; y += 58) for (let x = 20; x < w; x += 62) { const X = x + (r() - .5) * 40, Y = y + (r() - .5) * 36; if (X > 0 && Y > 0 && free(X, Y) > 150 && [...caves, ...gates].every(q => (q.x - X) ** 2 + (q.y - Y) ** 2 > 140 * 140) && (!ring || Math.hypot(X - cx, Y - cy) > 260)) deco.push({ k: r() < .82 ? 'tree' : 'rock', x: X, y: Y, s: .8 + r() * .45, q: r() }); }
   for (let i = 0; i < w * h / 9000; i++) { const X = r() * w, Y = r() * h, f = free(X, Y); if (f > 12) flat.push({ k: r() < .5 ? 'fl' : 'tuft', x: X, y: Y, q: r() }); else if (!f && r() < .35) flat.push({ k: 'peb', x: X, y: Y, q: r() }); }
   const edges = solid.flatMap(p => p.map((a, i) => { const b = p[(i + 1) % p.length]; return [a[0], a[1], b[0], b[1]]; }));
-  return { L, w, h, c, gw, gh, sdf, build, rim, terr, etages: [], plein: 1, high, caves, gates, isl, region: [], safe, deco, flat, ring, cx, cy, theme: THEMES[L.theme], solid, edges, net: 1 };
+  const rim = montrer(map, S, W, H); return { L, w, h, c, gw, gh, sdf, build, rim, terr, etages: [], plein: 1, high, caves, gates, isl, region: [], safe, deco, flat, ring, cx, cy, theme: THEMES[L.theme], solid, edges, net: 1 };
 }
 // Trajet d'un laser posé en x, y et tourné vers a : il sort de la roche, puis rebondit `n` fois sur les parois. Rien si la roche est trop épaisse devant lui.
 function rayon(M, x, y, a, len, n) {

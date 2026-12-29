@@ -473,7 +473,7 @@ window.__orcs = { get sim() { return sim; }, get R() { return R; }, cam, fresh, 
 const oops = e => { console.error(e); open('end', '<h1>Impossible de lancer le jeu</h1><p></p>'); $('dlg').querySelector('p').textContent = /^image /.test(e.message) ? 'Une image n’a pas pu être chargée. Recharge la page pour réessayer.' : 'Ce navigateur ne propose pas WebGL2. Essaie une version récente de Chrome, Edge, Firefox ou Safari.'; };
 (async () => {
   open('load', '<h1>Marée d\'orcs</h1><p>Les armées se rassemblent…</p><div class="bar ld"><i></i></div>');
-  try { resize(); await loadAll(['monstres', 'decor', 'grass', 'dirt', 'dirt_n', 'gravier', 'gravier_n', 'falaise', 't_base_1', 'nature', 'nature_n'], u => { const b = $('dlg').querySelector('.ld i'); if (b) b.style.width = u * 100 + '%'; }); R = new Renderer(gl); resize(); $('dig').prepend(wallIcon(1, 112)); title(); requestAnimationFrame(frame); }
+  try { resize(); await loadAll(['monstres', 'decor', 'grass', 'dirt', 'dirt_n', 'gravier', 'gravier_n', 'falaise', 'vigne', 't_base_1', 'nature', 'nature_n'], u => { const b = $('dlg').querySelector('.ld i'); if (b) b.style.width = u * 100 + '%'; }); R = new Renderer(gl); resize(); $('dig').prepend(wallIcon(1, 112)); title(); requestAnimationFrame(frame); }
   catch (e) { oops(e); }
 })();
 }
