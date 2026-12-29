@@ -74,7 +74,9 @@ h1,h2,h3,.t{font-family:var(--T);font-weight:800;margin:0;line-height:1.15}
 .box{background:linear-gradient(rgba(54,43,34,.94),rgba(31,24,19,.95));border-radius:6px;padding:10px 12px}
 .box h3{font-size:17px;color:#ffe2a0}.box p{margin:3px 0 0}
 .row{display:flex;gap:7px}.row>*{flex:1}
-.gfx{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center;margin-top:14px}.gfx b{font:800 16px/1 var(--T);color:#ffe2a0;margin-right:4px}.vol label{display:flex;gap:8px;align-items:center;font:600 15px/1 var(--T);color:#fff0cf}.vol input{width:130px;accent-color:#d9a441}.gfx .sm{padding:9px 14px;color:#fff0cf}.gfx .sm.on{background:linear-gradient(#b9852a,#5b390c);border-color:#ffe2a0}
+.gfx{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center;margin-top:14px}.gfx b{font:800 16px/1 var(--T);color:#ffe2a0;margin-right:4px}.vol{display:grid;gap:7px;width:min(330px,100%);margin:14px auto 0}.vol label{display:grid;grid-template-columns:92px 1fr 30px;gap:10px;align-items:center;font:600 15px/1 var(--T);color:#fff0cf}.vol input{width:100%;height:24px;accent-color:#d9a441;cursor:pointer}.vol i{font-style:normal;text-align:right;color:#e8cf9c;font-variant-numeric:lining-nums tabular-nums}
+#mix{position:absolute;right:12px;top:64px;width:min(320px,94%);z-index:6;background:linear-gradient(rgba(52,41,32,.97),rgba(24,18,14,.98));border:1px solid var(--bz);border-radius:8px;box-shadow:0 0 0 2px var(--ink),0 8px 22px rgba(0,0,0,.6);padding:12px 14px}#mix .vol{margin:0 0 11px;width:100%}#mix .cut{width:100%}#mix[hidden]{display:none}
+.gfx .sm{padding:9px 14px;color:#fff0cf}.gfx .sm.on{background:linear-gradient(#b9852a,#5b390c);border-color:#ffe2a0}
 .sm{border:1px solid var(--bz);border-radius:5px;background:linear-gradient(#43362b,#261d17);box-shadow:0 0 0 2px var(--ink);padding:9px 4px;min-height:42px;font-size:15px;font-weight:700;line-height:1.1}
 .sm.on{background:linear-gradient(#c48f2c,#6e450e);color:#fff}
 #up{width:100%;font-size:17px;padding:12px 8px}
@@ -161,8 +163,9 @@ body:not(.play) .hud,body:not(.play) #evo,body:not(.play) #marks,body:not(.play)
         <span class="pill" id="jour" title="Jour"><i></i></span>
         <span class="pill" style="padding-left:15px" id="cnt" title="Monstres sur la carte"></span>
       </div>
-      <div><button class="sq" id="snd" aria-label="Son">Son</button><button class="sq" id="pause" aria-label="Pause">II</button><button class="sq" id="spd" aria-label="Vitesse">x1</button><button class="sq" id="full" aria-label="Plein écran" title="Plein écran (touche F)"><svg viewBox="0 0 24 24" width="24" height="24" style="display:block;margin:auto"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button class="sq" id="menu" title="Menu : carte, difficulté, aide (touche M)">Menu</button></div>
+      <div><button class="sq" id="snd" aria-label="Réglages du son" aria-expanded="false" title="Volumes : musique, effets, monstres, ambiance">Son</button><button class="sq" id="pause" aria-label="Pause">II</button><button class="sq" id="spd" aria-label="Vitesse">x1</button><button class="sq" id="full" aria-label="Plein écran" title="Plein écran (touche F)"><svg viewBox="0 0 24 24" width="24" height="24" style="display:block;margin:auto"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button class="sq" id="menu" title="Menu : carte, difficulté, aide (touche M)">Menu</button></div>
     </div>
+    <div id="mix" hidden></div>
     <span class="pill hud" id="wx" hidden></span>
     <div class="hud" id="boss" hidden><i></i><b>Chef de guerre</b></div>
     <div id="marks"></div>

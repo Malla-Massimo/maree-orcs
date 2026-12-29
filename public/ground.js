@@ -34,7 +34,7 @@ float grit(vec2 p){ return (texture(uN,p/171.+.37).r-.5)*9.+(texture(uN,p/310.).
 vec2 rn;
 vec4 river(vec2 p){ vec4 b=vec4(999.,0.,0.,0.); for(int i=0;i<uNR;i++){ vec2 a=uR[i].xy,e=uR[i].zw-a; float l=length(e); e/=l; vec2 q=p-a; float k=dot(q,e),c=clamp(k,0.,l*uI[i].y),y=dot(q,vec2(-e.y,e.x)); y+=sin(k*.032+float(i)*2.)*4.*smoothstep(0.,50.,min(k,l-k)); float d=length(vec2(k-c,y))+9.*(1.-smoothstep(0.,46.,k))+9.*smoothstep(l-46.,l,k); if(d<b.x){ b=vec4(d,k,y,float(i)); vec2 t=vec2(k-c,y); rn=(e*t.x+vec2(-e.y,e.x)*t.y)/max(length(t),.5); } } return b; }
 // bord du dessus des terrasses, distance signée (positive dessus)
-float bord(vec2 p){ return texture(uH,(p+uE*.5)/uE/vec2(textureSize(uH,0))).r; }
+vec3 niv; float bord(vec2 p){ niv=texture(uH,(p+uE*.5)/uE/vec2(textureSize(uH,0))).rgb; return niv.r; }
 float trench(float d){ return 9.*smoothstep(31.,15.,d)-2.4*smoothstep(44.,33.,d)*smoothstep(25.,33.,d); }
 void main(){
   vec4 n=texture(uN,w/310.), n2=texture(uN,w/171.+.37), big=texture(uN,w/1500.+.2);
@@ -63,8 +63,11 @@ void main(){
   g=mix(g,g*vec3(1.13,1.14,1.05),m.r); { float gu=.5+.5*sin(uTime*.8-w.x*.0052-w.y*.0021+1.6*sin(w.y*.0043+uTime*.13)); g*=.95+.17*gu*gu*(.6+.8*n.g); } g*=1.-.3*m.b;
   vec3 c=mix(g,d,edge); c*=1.-.5*m.g*(1.-m.r); c*=mix(1.,lit,mix(.85,.95,edge)*(1.-.7*smoothstep(-8.,0.,tp)*smoothstep(16.,8.,tp)));
   // terrasses : pied de falaise sombre, herbe plus claire en haut. Le rebord est la même roche que la falaise (cliffs)
+  float terr=0.; { // deux niveaux : l'étage du haut est clair et doré, son bord est de terre battue et de petits cailloux
+    float ht=smoothstep(0.,3.,niv.g)*up, bz=niv.g+(n2.r-.5)*11.+(hd-.5)*7., tr=max(smoothstep(17.,9.,bz)*ht,smoothstep(.45,.75,niv.b+(n2.g-.5)*.7+(hd-.5)*.5)*up*step(.01,abs(niv.g)));
+    vec3 te=mix(d*1.12,mix(d,texture(uV,ug*1.7).rgb,.75)*1.25,smoothstep(.45,.7,n.g)); c*=1.+ht*vec3(.24,.17,-.02); c=mix(c,te*mix(1.,lit,.9),tr*.9); c*=1.+.22*ht*smoothstep(9.,2.,niv.g); terr=tr; }
   c*=1.-.42*pied*exp(min(tp,0.)/8.); c*=1.+.07*up; c*=1.-.16*up*smoothstep(12.,3.,tp);
-  pud=clamp(pud*smoothstep(.75,.45,hd-pud*.25),0.,1.)*edge; float wat=0., glo=mix(.03,.12+.14*gk+.3*smoothstep(.5,.66,pk)*min(uWet,1.),edge);
+  pud=clamp(pud*smoothstep(.75,.45,hd-pud*.25),0.,1.)*edge; float wat=0., glo=mix(.03,.12+.14*gk+.3*smoothstep(.5,.66,pk)*min(uWet,1.),edge); glo=mix(glo,.13,terr);
   if(uPbr>.5&&pud>.01){ c*=mix(1.,.34,pud); vec2 r1=vec2(texture(uN,w/90.+vec2(uTime*.02,uTime*.013)).g,texture(uN,w/76.-vec2(uTime*.016,uTime*.02)).r)-.5; nn=normalize(mix(nn,vec3(r1*.07,1.),smoothstep(.25,.7,pud))); wat=smoothstep(.3,.75,pud); glo=mix(glo,.5,pud); }
   else if(pud>.01){ vec2 r1=vec2(texture(uN,w/210.+vec2(uTime*.012,uTime*.008)).g,texture(uN,w/170.-vec2(uTime*.01,uTime*.013)).r)-.5; float sk=texture(uN,w/520.+r1*.09+uTime*.004).b; vec3 rf=uSky*mix(vec3(.36,.44,.52),vec3(.74,.8,.84),smoothstep(.3,.75,sk)); float gris=dot(c,vec3(.34,.52,.14)); c=mix(c,mix(c*.38,rf*mix(vec3(1.),c/max(gris,.05),.45),.1+.3*smoothstep(.42,.72,sk)),pud*.86); }
   if(uHot>0.){ float k=abs(n2.g-.5)+abs(n.r-.5)*.7; c+=vec3(1.,.32,.05)*smoothstep(.035,.0,k)*(1.-edge)*(.7+.3*sin(uTime*1.3+n.g*9.)); }
@@ -93,7 +96,8 @@ void main(){ vec2 e=vec2(1.6,0.); float h=relief(w); vec2 g=vec2(relief(w+e.xy)-
 // la pierre s'enfonce dans la terre au pied du mur (d : hauteur au-dessus du pied), puis les plantes grimpantes poussent par-dessus
 void main(){ float y=(4.+clamp(v.y,0.,1.)*424.)/864., d=by-2.+uCam.y-pw.y, gr=(texture(uN,pw/61.).r-.5)*9.+(texture(uN,pw/23.).g-.5)*5.; vec4 c=texture(uT,vec2(v.x,y)); vec3 n=texture(uT,vec2(v.x,y+.5)).rgb; float f=smoothstep(-1.6,1.6,d+gr*.5-1.5);
  vec2 vu=vec2(v.x+sin(uTime*1.1+pw.x*.05)*.00022*clamp(d*.1,0.,1.),y); vec4 g=texture(uW,vu); vec3 gn=texture(uW,vu+vec2(0.,.5)).rgb; g*=smoothstep(-4.,-1.,d);
- if(uGb>0.){ if(max(c.a*f,g.a)<.42) discard; n=normalize((g.a>.4?gn:n)*2.-1.); o=vec4(n.xy,by,fe+1000.); return; }
+ if(uGb>0.){ if(max(c.a*f,g.a)<.42) discard; n=normalize((g.a>.4?gn:n)*2.-1.); o=vec4(n.xy,by,mod(fe,1000.)+1000.); return; }
+ if(fe>1000.) c.rgb*=mix(1.32,.94,smoothstep(.08,.34,v.y))*(1.-.22*smoothstep(16.,0.,d));
  float ob=texture(uW,vec2(v.x-.0022,y-.011)).a*(1.-g.a), pi=smoothstep(-2.,13.,d+gr*.4); c.rgb*=(1.-.5*ob)*mix(.5,1.,pi); if(uPbr>.5) c.rgb*=1.22; g.rgb=mix(g.rgb,uVg.rgb*dot(g.rgb,vec3(.34,.52,.14))*2.3,uVg.a);
  g.rgb*=.7; c*=f; float sh=.6*smoothstep(-12.,1.,d+gr*.25)*(1.-smoothstep(2.,5.,d)); vec4 m=vec4(n.xy,.24,1.)*c.a; m=vec4(gn.xy,.06,1.)*g.a+m*(1.-g.a); n=mix(n,gn,g.a); c=g+c*(1.-g.a); c.a+=sh*(1.-c.a); om=m; if(uPbr<.5) c.rgb*=.5+uSunC*max(0.,dot(n*2.-1.,uSun))*1.05; o=c; }`);
     this.vao = gl.createVertexArray(); this.vaoT = gl.createVertexArray(); this.buf = gl.createBuffer(); gl.bindVertexArray(this.vaoT); gl.bindBuffer(gl.ARRAY_BUFFER, this.buf); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 24, 0); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 24, 16); gl.bindVertexArray(null);
@@ -118,7 +122,9 @@ void main(){ float y=(4.+clamp(v.y,0.,1.)*424.)/864., d=by-2.+uCam.y-pw.y, gr=(t
     const T = (dx, dy) => { c.beginPath(); if (map.plein) c.rect(-400, -400, map.w + 800, map.h + 800); for (const o of map.terr) { o.haut.forEach((q, i) => i ? c.lineTo(q[0] + dx, q[1] + dy) : c.moveTo(q[0] + dx, q[1] + dy)); c.closePath(); } c.fill('evenodd'); };
     c.fillStyle = 'rgba(0,255,0,.17)'; for (let i = 0; i < 6; i++) T(3 + i * 3, 10 + i * 4); c.fillStyle = 'rgba(0,0,255,.75)'; for (const o of map.isl) if (o.kind === 'forest') P(o.poly, 0, 0);
     c.fillStyle = '#f00'; T(0, 0);
-    if (this.tH) gl.deleteTexture(this.tH); this.tH = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.tH); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, map.gw, map.gh, 0, gl.RED, gl.FLOAT, map.rim); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); flat();
+    if (this.tH) gl.deleteTexture(this.tH); this.tH = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.tH); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); { const q = new Float32Array(map.gw * map.gh * 4); map.rim.forEach((v, i) => { q[i * 4] = v; q[i * 4 + 1] = map.niv[i]; q[i * 4 + 2] = map.use[i]; q[i * 4 + 3] = 1; }); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, map.gw, map.gh, 0, gl.RGBA, gl.FLOAT, q); } gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); flat();
+    // qualité légère : l'étage du bas est assombri et le mur y pose son ombre (les autres qualités le font dans lumiere.js)
+    if (this.tO) gl.deleteTexture(this.tO); this.tO = null; if (map.etages.length) { const k = mkCv(map.gw, map.gh), x = k.getContext('2d'), im = x.createImageData(map.gw, map.gh); map.niv.forEach((v, i) => { const s = v < 0 ? 1 - .5 * Math.min(1, Math.max(0, (24 + v) / 14)) : 1; im.data.set(v < 0 && map.rim[i] > -20 ? [212 * s, 226 * s, 240 * s, 255] : [255, 255, 255, 255], i * 4); }); x.putImageData(im, 0, 0); this.tO = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.tO); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, k); flat(); }
     this.tM = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.tM); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, cv); flat();
     // terrasses : la bande de falaise suit le bord. Elle s'abaisse quand le bord tourne, et disparaît derrière
     const V = [], KU = .7455 / 1.22, r0 = seeded(map.w + map.h * 3); for (const o of [...map.terr, ...map.etages]) {
@@ -127,7 +133,7 @@ void main(){ float y=(4.+clamp(v.y,0.,1.)*424.)/864., d=by-2.+uCam.y-pw.y, gr=(t
       const q = o.H / KU, col = i => { const a = A[i][1], e = B[i][1] - a, s = Math.min(1, Math.max(0, e / o.H * 2.2)), z = 12 * s; return [[a - .473 * s * q, .53 + .473 * s], [a, .53], [B[i][1] + z, .53 - (e + z) / q]]; };
       let i0 = 0; if (!o.ouvert) for (let i = 0; i < n; i++) if (B[i][1] - A[i][1] < B[i0][1] - A[i0][1]) i0 = i;
       for (let c = 0; c < n - (o.ouvert || 0); c++) { const i = (i0 + c) % n, j = (i + 1) % n, e = B[i][1] - A[i][1], f = B[j][1] - A[j][1], u1 = u + Math.hypot(B[j][0] - B[i][0], (B[j][1] - B[i][1]) * .8) * k;
-        if (e > .6 || f > .6) { const P = col(i), Q = col(j), th = Math.max(e, f) * .5 + 1, pt = (x, p, w, b) => V.push(x, p[0], w, ry(p[1]), b, th); for (let m = 0; m < 2; m++) { const a = () => pt(A[i][0], P[m], u, B[i][1] + 2), b = () => pt(A[j][0], Q[m], u1, B[j][1] + 2), c = () => pt(A[i][0], P[m + 1], u, B[i][1] + 2), d = () => pt(A[j][0], Q[m + 1], u1, B[j][1] + 2); a(); b(); c(); c(); b(); d(); } }
+        if (e > .6 || f > .6) { const P = col(i), Q = col(j), th = Math.max(e, f) * .5 + 1 + (o.ouvert ? 1000 : 0), pt = (x, p, w, b) => V.push(x, p[0], w, ry(p[1]), b, th); for (let m = 0; m < 2; m++) { const a = () => pt(A[i][0], P[m], u, B[i][1] + 2), b = () => pt(A[j][0], Q[m], u1, B[j][1] + 2), c = () => pt(A[i][0], P[m + 1], u, B[i][1] + 2), d = () => pt(A[j][0], Q[m + 1], u1, B[j][1] + 2); a(); b(); c(); c(); b(); d(); } }
         u = u1; }
     }
     if (this.kf !== this.look.rock) {   // seule la roche du lieu est envoyée à la carte graphique
@@ -167,7 +173,7 @@ void main(){ float y=(4.+clamp(v.y,0.,1.)*424.)/864., d=by-2.+uCam.y-pw.y, gr=(t
       if (s < 3 && rim > -30 && rim < 7) continue;
       if (s < -5) {
         // les fleurs poussent en massifs : deux couleurs par massif, quelques-unes isolées ailleurs
-        const dense = neige ? .4 : rim > 0 ? 1 : rare + .2, m = wv(X * 2.1 + 500, Y * 2.3 + 90), fl = fk * (m > 1.05 ? .11 : m > .75 ? .03 : .004);
+        const nv = map.niv[ij(X, Y)]; if ((nv > 0 && nv < 15 + 5 * Math.sin(X * .09) || map.use[ij(X, Y)] > .45) && q < .82) { if (q < .07) F.push(['N' + L.rock + '_' + (1 + r() * 2 | 0), X, Y, 4 + r() * 4, r() < .5, 1, null]); continue; } const dense = neige ? .4 : rim > 0 ? 1 : rare + .2, m = wv(X * 2.1 + 500, Y * 2.3 + 90), fl = (nv > 0 ? 1.7 : 1) * fk * (m > 1.05 ? .11 : m > .75 ? .03 : .004);
         if (v < fl) { const c = Math.floor((wv(X * .5 + 900, Y * .5) + 2) * 2.7); F.push(['Nfl_' + FC[(c + (q < .3 ? 1 : 0)) % FC.length], X, Y, 11.5 + q * 4, r() < .5, 1, null]); }
         else if (v < dense) F.push([herbe(), X, Y, 11.5 + r() * 4.5, r() < .5, 1, hv]);
       }
@@ -176,13 +182,21 @@ void main(){ float y=(4.+clamp(v.y,0.,1.)*424.)/864., d=by-2.+uCam.y-pw.y, gr=(t
   }
   // La vie des bords : herbe qui retombe sur la falaise, bord épais derrière et autour des bois. Rien au pied : les plantes grimpantes sont dans cliffs.
   pierres(map, r, hv, FC, fk, FB) {
-    const G = [], C = map.c, neige = this.look.rock === 'glace', at = (x, y) => map.sdf[Math.max(0, Math.min(map.gh - 1, Math.round(y / C))) * map.gw + Math.max(0, Math.min(map.gw - 1, Math.round(x / C)))], put = (n, x, y, h, t = null) => G.push([n, x, y, h, r() < .5, 1, t]), herbe = (x, y, h) => put('Nherbe_' + (r() * 6 | 0), x, y, h, hv), fleur = (x, y, h) => put('Nfl_' + FC[r() * FC.length | 0], x, y, h);
-    for (const o of [...map.terr, ...map.etages]) { const B = o.bas, A = o.haut, n = B.length; if (o.ouvert) { const p = B[o.pas]; put('Nmarche_' + this.look.rock, p[0], p[1] + o.H * .28, o.H * 1.4); for (const e of [-1, 1]) for (let q = 0; q < 3; q++) q ? herbe(p[0] + e * (o.H * .95 + r() * 8), p[1] + 4 + r() * 6, 10 + r() * 5) : put('Nfoug_' + (r() * 2 | 0), p[0] + e * o.H * 1.05, p[1] + 7, 13 + r() * 4, hv); } for (let i = 0; i < n - (o.ouvert || 0); i++) { if (o.ouvert && Math.abs(i - o.pas) < 4) continue;
-      const j = (i + 1) % n, a = A[i], b = A[j], p = B[i], h = p[1] - a[1], N = neige ? 2 : 4; let nx = 0; for (let q = -1; q < 2; q++) { const c = B[(i + q + n) % n], d = B[(i + q + 1 + n) % n], v = (d[1] - c[1]) / (Math.hypot(d[0] - c[0], d[1] - c[1]) || 1); if (Math.abs(v) > Math.abs(nx)) nx = v; } nx = o.ouvert ? 0 : nx * 13;   // sur les côtés, l'herbe rentre : elle ne dépasse jamais dans le vide
-      for (let q = 0; q < N; q++) { const t = (q + r()) / N; herbe(a[0] + (b[0] - a[0]) * t - nx, a[1] + (b[1] - a[1]) * t - h * (r() * .3 - .02) + (h < 3 ? 3 + q % 2 * 4 : 0), 10 + r() * 5); }
+    const G = [], C = map.c; this.brins0 = []; const neige = this.look.rock === 'glace', at = (x, y) => map.sdf[Math.max(0, Math.min(map.gh - 1, Math.round(y / C))) * map.gw + Math.max(0, Math.min(map.gw - 1, Math.round(x / C)))], put = (n, x, y, h, t = null) => G.push([n, x, y, h, r() < .5, 1, t]), herbe = (x, y, h) => put('Nherbe_' + (r() * 6 | 0), x, y, h, hv), fleur = (x, y, h) => put('Nfl_' + FC[r() * FC.length | 0], x, y, h);
+    for (const o of [...map.terr, ...map.etages]) { const B = o.bas, A = o.haut, n = B.length; if (o.ouvert) this.garnir(o, r, put, herbe, hv); for (let i = 0; i < n - (o.ouvert || 0); i++) { if (o.ouvert && Math.abs(B[i][0] - o.xs) < 38) continue;
+      const j = (i + 1) % n, a = A[i], b = A[j], p = B[i], h = p[1] - a[1], N = neige || o.ouvert ? 2 : 4; let nx = 0; for (let q = -1; q < 2; q++) { const c = B[(i + q + n) % n], d = B[(i + q + 1 + n) % n], v = (d[1] - c[1]) / (Math.hypot(d[0] - c[0], d[1] - c[1]) || 1); if (Math.abs(v) > Math.abs(nx)) nx = v; } nx = o.ouvert ? 0 : nx * 13;   // sur les côtés, l'herbe rentre : elle ne dépasse jamais dans le vide
+      for (let q = 0; q < N; q++) { const t = (q + r()) / N; herbe(a[0] + (b[0] - a[0]) * t - nx, a[1] + (b[1] - a[1]) * t - h * (r() * .3 - .02) + (h < 3 ? 3 + q % 2 * 4 : 0), o.ouvert ? 6 + r() * r() * 9 : 10 + r() * 5); }
     } }
     for (const o of map.isl) if (o.kind === 'forest') for (let i = 0, P = o.poly, n = P.length; i < n; i++) { const a = P[i], b = P[(i + 1) % n], m = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 6)); for (let k = 0; k < m; k++) { let x = a[0] + (b[0] - a[0]) * k / m, y = a[1] + (b[1] - a[1]) * k / m, q = 0; while (at(x, y) > -4 && q++ < 14) { x += (o.x - x) * .05; y += (o.y - y) * .05; } if (at(x, y) > -4) continue; const v = r(); if (v < .07 * fk) fleur(x, y + 2, 12 + r() * 4); else if (v < .12) put('Nfoug_' + (r() * 2 | 0), x, y + 2, 13 + r() * 5, hv); else herbe(x, y + 2, 10 + r() * 6); } }
-    this.brins = G.filter(d => SPR.nat.s[d[0]]).sort((a, b) => a[2] - b[2]);
+    this.brins = [...this.brins0, ...G.filter(d => SPR.nat.s[d[0]]).sort((a, b) => a[2] - b[2])];
+  }
+  // Un étage : escalier de pierre taillée, piliers aux deux bouts du mur, poteaux et corde le long du vide, caisses et panneau au pied
+  garnir(o, r, put, herbe, hv) {
+    const D = this.deco, K = this.look.rock, H = o.H, f = o.vuf, sm = SPR.nat.s['Nescalier_' + K], he = (H + 15) / .64, w = he * sm[2] / sm[3] / 2, x0 = o.xs, top = f(x0) - H, add = (n, x, y, h, fl = false, sh = 0, m = {}) => D.push(Object.assign([n, x, y, h, fl, sh, null], m));
+    this.brins0.push(['Nescalier_' + K, x0, top + (sm[5] - .175) * he, he, r() < .5, 1, null]); for (const e of [-1, 1]) { put('Nfoug_' + (r() * 2 | 0), x0 + e * (w + 5), f(x0) + 9, 14 + r() * 4, hv); for (let q = 0; q < 3; q++) herbe(x0 + e * (w + 2 + r() * 12), f(x0) + 6 + r() * 9, 10 + r() * 5); }
+    const hp = H * 1.62; add('Npilier_' + K, o.l + 5, f(o.l) + 3, hp); add('Npilier_' + K, o.q - 5, f(o.q) + 3, hp * .94, true);
+    for (const [a, b] of [[o.l + 21, x0 - w - 1], [o.q - 21, x0 + w + 1]]) { const n = Math.round(Math.abs(b - a) / 30); if (n < 1) continue; let P = null; for (let i = 0; i <= n; i++) { const x = a + (b - a) * i / n, y = f(x) - H + 2, h = 19 + r() * 3, p = [x, y - h * .74]; add('Npoteau', x, y, h, r() < .5); if (P && r() < .9) { const L = Math.hypot(p[0] - P[0], p[1] - P[1]), s = SPR.nat.s.Ncorde, rt = Math.atan((p[1] - P[1]) / (p[0] - P[0])); D.push(Object.assign(['Ncorde', (x + P[0]) / 2, (p[1] + P[1]) / 2 + 2.2 - (.5 - s[5]) * 7, 7, false, 1, null], { w: L * 1.04, rot: rt, dy: Math.max(y, P[2]) + .1 })); } P = [p[0], p[1], y]; } }
+    const e = x0 - o.l > o.q - x0 ? -1 : 1, c = x0 + e * (w + 26 + r() * 8), y = x => f(x) + 12; if (Math.min(c - o.l, o.q - c) > 30) { add('Ncaisse_0', c, y(c), 16); add('Ncaisse_1', c + e * 14, y(c + e * 14) + 3, 13); } add('Npanneau', x0 - e * (w + 11), f(x0) + 13, 25, e > 0);
   }
   // rivières creusées : le lit s'ouvre d'un bout à l'autre, puis l'eau monte
   rivers(walls, t) { const L = this.riv = []; for (const w of walls) if (L.length < 8) { if (w.born === undefined) w.born = t < 1 ? -9 : t; const a = Math.max(0, t - w.born); L.push({ w, a: [w.x1, w.y1, w.x2, w.y2], i: [w.lvl, Math.min(1, a / .9), Math.min(1, Math.max(0, (a - .5) / 1.3)), 0] }); } }

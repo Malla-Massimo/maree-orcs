@@ -96,12 +96,29 @@ function etage(t) {
   const r = seeded(Math.round(x0 * 7 + y0 * 13 + x1)), petit = x1 - x0 < 260 || y1 - y0 < 235, E = petit ? 21 : MARCHE; if (r() < (petit ? .5 : .4)) return null; const xc = (x0 + x1) / 2, a = r() * 6.28, sl = (r() < .5 ? -1 : 1) * (.12 + r() * .16) * (petit ? .5 : 1), yc = y0 + (y1 - y0) * (petit ? .33 : .42 + r() * .12), f = x => yc + sl * (x - xc) + Math.sin(x * .012 + a) * 15 + Math.sin(x * .031 + a * 2) * 5, dans = x => dansPoly(P, x, f(x)) && dansPoly(P, x, f(x) - E);
   if (!dans(xc)) return null; let l = xc, q = xc; while (dansPoly(P, l - 4, f(l - 4))) l -= 4; while (dansPoly(P, q + 4, f(q + 4))) q += 4; if (q - l < 130) return null;
   const n = Math.round((q - l) / 10), bas = [], haut = []; for (let i = 0; i <= n; i++) { const x = q - (q - l) * i / n, u = Math.min(1, (Math.min(i, n - i) + .6) / 3), h = E * u * u * (3 - 2 * u); bas.push([x, f(x)]); haut.push([x, f(x) - h]); }
-  return { bas, haut, H: E, ouvert: 1, pas: Math.round(n * (r() < .5 ? .3 : .7)) };
+  return { bas, haut, H: E, ouvert: 1, pas: Math.round(n * (r() < .5 ? .3 : .7)), f, t, petit };
+}
+// L'étage tel qu'on le voit : le mur est plus haut que sa bande de règles, va d'un flanc à l'autre de la terrasse, et reste droit autour de l'escalier. Les places de pose ne changent pas.
+function etageVu(o) {
+  const P = o.t.vu, H = o.H + (o.petit ? 10 : 13), up = o.petit ? 4 : 6, f0 = o.f, f1 = x => f0(x) + H - o.H - up, B = o.bas, ps = B[o.pas][0], dans = (x, y) => dansPoly(P, x, y); let l = B[B.length - 1][0], q = B[0][0];
+  let xs = ps, f; const ok = x => dans(x, f(x) - 2) && dans(x, f(x) - H + 15);   // le haut du mur peut dépasser un peu le bord : le pilier le cache
+  for (let tour = 0; tour < 3; tour++) {   // l'escalier reste à l'écart des piliers ; sur un mur court, il se met au milieu
+    const X = xs = q - l < 116 ? (l + q) / 2 : Math.max(l + 58, Math.min(q - 58, ps)); f = x => { const u = Math.max(0, Math.min(1, (64 - Math.abs(x - X)) / 34)), w = u * u * (3 - 2 * u); return f1(x) + (f1(X) - f1(x)) * w; };
+    for (const [s, e] of [[-1, 0], [1, 1]]) { let x = e ? q : l, k = 0; if (ok(x)) while (k++ < 40 && ok(x + s * 2)) x += s * 2; else while (k++ < 40 && !ok(x)) x -= s * 2; if (e) q = x; else l = x; }
+  }
+  const n = Math.round((q - l) / 9), bas = [], haut = []; for (let i = 0; i <= n; i++) { const x = q - (q - l) * i / n; bas.push([x, f(x)]); haut.push([x, f(x) - H]); }
+  Object.assign(o, { bas, haut, H, xs, l, q, vuf: f });
+}
+// niv : pour chaque case d'une terrasse à étage, distance au bord du mur, positive en haut, négative en bas ; use : terre battue en haut et en bas de l'escalier
+function niveaux(m) {
+  const { gw, gh, c } = m, niv = m.niv = new Float32Array(gw * gh), use = m.use = new Float32Array(gw * gh); for (const o of m.etages) { const P = o.t.vu, X = P.map(p => p[0]), Y = P.map(p => p[1]), a = v => Math.max(0, Math.floor(v / c)); for (let y = a(Math.min(...Y) - 24); y <= Math.min(gh - 1, (Math.max(...Y) + 24) / c); y++) for (let x = a(Math.min(...X) - 24); x <= Math.min(gw - 1, (Math.max(...X) + 24) / c); x++) {
+    const px = x * c, py = y * c; if (![[0, 0], [-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, 1], [1, -1], [-1, 1]].some(q => dansPoly(P, px + q[0] * c * 1.5, py + q[1] * c * 1.5))) continue; const b = o.vuf(Math.max(o.l, Math.min(o.q, px))), h = b - o.H, k = y * gw + x; niv[k] = py < h ? h - py : py > b ? b - py : 0;
+    const e = (Y, ry) => Math.max(0, 1.25 - Math.hypot((px - o.xs) / 36, (py - Y) / ry)); use[k] = Math.min(1, e(h - 12, 22) + e(b + 24, 22)); } }
 }
 // Dessus des terrasses et place pour une tour. plein : tout ce qui est hors des contours est de la roche (cartes à goulots). ok(i) : case où l'on peut poser.
 // rim : distance signée au bord du dessus (positive dessus). build : demi-largeur que peut atteindre une tour posée là sans dépasser, 0 si interdit.
 // le contour dessiné remplace celui des règles une fois les places de pose calculées
-function montrer(map, S, W, H) { const m = { ...map }; for (const t of m.terr) t.haut = t.vu; poser(m, S, W, H, 46, () => false); return m.rim; }
+function montrer(map, S, W, H) { const m = { ...map }; for (const t of m.terr) t.haut = t.vu; m.etages.forEach(etageVu); niveaux(map); poser(m, S, W, H, 46, () => false); return m.rim; }
 function poser(m, S, W, H, min, ok) {
   const { gw, gh, c, terr, plein } = m, on = new Uint8Array(W * H).fill(plein ? 1 : 0), R = 34, rim = new Float32Array(gw * gh).fill(1e9), build = new Float32Array(gw * gh);
   for (const t of terr) { const k = new Uint8Array(W * H); fillPoly(k, W, H, S, t.haut, 1); for (let i = 0; i < k.length; i++) on[i] ^= k[i]; }
@@ -177,7 +194,7 @@ function buildLevel(L) {
   for (const o of isl) if (o.kind === 'forest') { for (let i = 0; i < Math.round(o.R / 11) + 2; i++) { const a = r() * 6.28, q = Math.sqrt(r()) * .62; const p = o.poly[Math.floor(a / 6.284 * o.poly.length)], X = o.x + (p[0] - o.x) * q, Y = o.y + (p[1] - o.y) * q; if (free(X, Y) > 16) deco.push({ k: r() < .8 ? 'tree' : 'rock', x: X, y: Y, s: .7 + r() * .4, q: r() }); } }
   deco.sort((a, b) => a.y - b.y);
   const flat = []; for (let i = 0; i < w * h / 9000; i++) { const X = r() * w, Y = r() * h, f = free(X, Y); if (f > 12) flat.push({ k: r() < .5 ? 'fl' : 'tuft', x: X, y: Y, q: r() }); else if (!f && r() < .35) flat.push({ k: 'peb', x: X, y: Y, q: r() }); }
-  const rim = montrer(map, S, W, H); return { L, w, h, c, gw, gh, sdf, build, rim, terr, etages: map.etages, plein: 0, high, caves, gates, isl, region, safe, deco, flat, ring, cx, cy, theme: THEMES[L.theme] };
+  const rim = montrer(map, S, W, H); return { L, w, h, c, gw, gh, sdf, build, rim, niv: map.niv, use: map.use, terr, etages: map.etages, plein: 0, high, caves, gates, isl, region, safe, deco, flat, ring, cx, cy, theme: THEMES[L.theme] };
 }
 
 // ---------- Cartes à goulots ----------
@@ -234,7 +251,7 @@ function buildGoulots(L) {
   for (let y = 26; y < h; y += 58) for (let x = 20; x < w; x += 62) { const X = x + (r() - .5) * 40, Y = y + (r() - .5) * 36; if (X > 0 && Y > 0 && free(X, Y) > 150 && [...caves, ...gates].every(q => (q.x - X) ** 2 + (q.y - Y) ** 2 > 140 * 140) && (!ring || Math.hypot(X - cx, Y - cy) > 260)) deco.push({ k: r() < .82 ? 'tree' : 'rock', x: X, y: Y, s: .8 + r() * .45, q: r() }); }
   for (let i = 0; i < w * h / 9000; i++) { const X = r() * w, Y = r() * h, f = free(X, Y); if (f > 12) flat.push({ k: r() < .5 ? 'fl' : 'tuft', x: X, y: Y, q: r() }); else if (!f && r() < .35) flat.push({ k: 'peb', x: X, y: Y, q: r() }); }
   const edges = solid.flatMap(p => p.map((a, i) => { const b = p[(i + 1) % p.length]; return [a[0], a[1], b[0], b[1]]; }));
-  const rim = montrer(map, S, W, H); return { L, w, h, c, gw, gh, sdf, build, rim, terr, etages: [], plein: 1, high, caves, gates, isl, region: [], safe, deco, flat, ring, cx, cy, theme: THEMES[L.theme], solid, edges, net: 1 };
+  const rim = montrer(map, S, W, H); return { L, w, h, c, gw, gh, sdf, build, rim, niv: map.niv, use: map.use, terr, etages: [], plein: 1, high, caves, gates, isl, region: [], safe, deco, flat, ring, cx, cy, theme: THEMES[L.theme], solid, edges, net: 1 };
 }
 // Trajet d'un laser posé en x, y et tourné vers a : il sort de la roche, puis rebondit `n` fois sur les parois. Rien si la roche est trop épaisse devant lui.
 function rayon(M, x, y, a, len, n) {

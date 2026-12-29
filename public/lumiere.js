@@ -46,7 +46,7 @@ bool smur=false, haut=false; float hit(vec3 q,float self,float slack){ vec4 g=ga
  vec3 c=mix(uSky*1.15+uSun*(.10+.55*w)*(1.-uNt*.6),uSky*vec3(.62,.86,1.25),smoothstep(0.,.65,z)); vec2 q=d.xy/(z+.25)*.16; float n=texture(uZ,q+uTime*.0012).r*.6+texture(uZ,q*2.3-uTime*.001).g*.4; float cl=smoothstep(.5,.72,n)*smoothstep(.02,.25,z); c=mix(c,uSky*.9+uSun*(.3+.55*w),cl*.75);
  c+=uSun*(pow(s,24.)*.9+pow(s,400.)*14.)*(1.-cl*.8); c=mix(c,uSol*(uSun*uL.z*.8+uSky*.6),smoothstep(.02,-.06,d.z)); o=vec4(c,1.); }`);
     // pose de la lumière : matériaux PBR (GGX), vernis, ciel en image, usure des arêtes, transparence des feuilles, reflets plans dans l'eau
-    mk('pose', G + `uniform sampler2D uA,uS,uR,uZ,uB,uI,uM,uE; uniform vec4 uV; uniform vec3 uL,uSun,uSky,uGold; uniform float uTime,uCl,uN,uRf;
+    mk('pose', G + `uniform sampler2D uA,uS,uR,uZ,uB,uI,uM,uE; uniform vec4 uV; uniform vec3 uL,uSun,uSky,uGold; uniform float uTime,uCl,uN,uRf; uniform sampler2D uRm; uniform vec2 uRe;
 vec3 env(vec3 d,float l){ return textureLod(uE,vec2(atan(d.y,d.x)/6.28318+.5,asin(clamp(d.z,-1.,1.))/3.14159+.5),l).rgb; }
 float ggx(float nh,float nl,float nv,float r){ float a=r*r,a2=a*a,d=nh*nh*(a2-1.)+1.,k=(r+1.)*(r+1.)*.125; return a2/(3.1416*d*d)/(4.*(nl*(1.-k)+k)*(nv*(1.-k)+k)); }
 // réflexion plane : ce qui se dresse derrière l'eau, vu à l'envers dedans. L'objet de pied b montré en y apparaît dans l'eau en 2b - y
@@ -61,6 +61,10 @@ void main(){
  float he=step(ms,.045); c=mix(c,(dot(c,vec3(.3,.6,.1))*vec3(.72,1.06,.36)*.5+c*.5)*mix(.95,.74,he),gr*(1.-ver)); c*=1.-.45*smoothstep(.45,.95,mn)*(1.-ver); vec3 l=sun*d+env(n,5.2)*S.g; l+=sun*gr*(1.-he*.55)*vec3(.5,.42,.05)*(.35+.65*max(0.,-dot(n,L)+.35));   // feuilles à contre-jour
  vec3 lamp=texture(uR,v).rgb+.25*(texture(uI,v+px*2.).rgb+texture(uI,v-px*2.).rgb+texture(uI,v+vec2(px.x,-px.y)*2.).rgb+texture(uI,v+vec2(-px.x,px.y)*2.).rgb); lamp=lamp/(1.+dot(lamp,vec3(.18))); l+=lamp;
  float rg=mix(mix(.95,.42,clamp(ms*2.,0.,1.)),.4,ver)-us*.12, me=ver*(1.-smoothstep(.12,.45,(mx-mn)/max(mx,.01)))*.28; vec3 F0=mix(vec3(.04),c*1.5+.04,me), F=F0+(1.-F0)*pow(1.-vh,5.);
+
+ // deux niveaux : l'herbe d'en bas est plus sombre et plus froide, le mur de l'étage y pose une ombre franche qui s'allonge quand le soleil passe derrière
+ { vec2 nv=texture(uRm,(s+uRe*.5)/uRe/vec2(textureSize(uRm,0))).rg; float bs=smoothstep(1.,5.,-nv.y)*smoothstep(-4.,1.,nv.x)*(1.-ver), ln=19.+34.*max(0.,-L.y)/max(L.z,.3)*step(.02,dot(uSun,vec3(1.))), dy=-nv.y+(texture(uZ,s/60.).r-.5)*9., om=bs*smoothstep(ln+7.,ln-5.,dy);
+   l*=mix(vec3(1.),vec3(.66,.74,.86),bs); l*=1.-om*(.6+.2*exp(-max(dy,0.)/6.)); l*=1.+vec3(.3,.22,.02)*smoothstep(0.,4.,nv.y)*step(0.,nv.x)*(1.-ver); }
  float em=smoothstep(.74,1.,mx)*smoothstep(.35,.8,(mx-mn)/max(mx,.01))*ver; l=mix(l,max(l,vec3(1.25+uN*.6)),em*(.45+.55*uN));   // lave, cristaux, runes, yeux : ils brillent d'eux-mêmes
  vec3 o3=c*l; vec3 rv=reflect(-V,n); float fr=pow(1.-nv,5.);
  o3+=sun*max(0.,nl)*min(4.,ggx(nh,max(nl,.05),nv,rg))*F*1.6*step(.1,ms)*(1.-.7*ver*step(ms,.645)); o3+=env(rv,rg*5.)*(F0*.75+(1.-rg)*fr*.35)*S.g*step(.1,ms);
@@ -93,7 +97,7 @@ void main(){ vec3 c=t(v), a=t(v+vec2(uD.x,0.)), b=t(v-vec2(uD.x,0.)), e=t(v+vec2
     return t;
   }
   // une passe plein cadre : programme, destination (null : écran), textures { uniforme: texture }, réglages
-  pass(n, dst, tx, set) { const gl = this.gl, P = this.P[n]; gl.useProgram(P.p); gl.bindVertexArray(this.vao); gl.bindFramebuffer(gl.FRAMEBUFFER, dst ? dst.f : null); if (dst) gl.viewport(0, 0, dst.w, dst.h); let i = 0; for (const k in tx) { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, tx[k].t || tx[k]); gl.uniform1i(P[k], i++); } gl.activeTexture(gl.TEXTURE0); set(P); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
+  pass(n, dst, tx, set) { const gl = this.gl, P = this.P[n]; gl.useProgram(P.p); gl.bindVertexArray(this.vao); gl.bindFramebuffer(gl.FRAMEBUFFER, dst ? dst.f : null); if (dst) gl.viewport(0, 0, dst.w, dst.h); let i = 0; for (const k in tx) { if (i === 9) i = 12;   /* 9 et 10 : planche nature */ gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, tx[k].t || tx[k]); gl.uniform1i(P[k], i++); } gl.activeTexture(gl.TEXTURE0); set(P); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
   // soleil et ciel de l'heure, en lumière linéaire
   sky(sun, amb) {
     const e = Math.max(0, Math.min(1, (sun.dir[2] - .5) * 2.4)), N = sun.night, day = Math.min(1, sun.sh / .42), g = sun.gold, lm = sun.c.reduce((a, b) => a + b) / 3, c = sun.c.map((v, i) => Math.pow((lm + (v - lm) * (N > .5 ? 1 : .5)) * Math.pow(amb[i], .7), 2.2)), W = [1.42, 1.22 - g * .2, 1 - g * .42], w = [.25, .32, .45], n = N > .5 ? [.52, .64, .98] : W;
@@ -107,7 +111,7 @@ void main(){ vec3 c=t(v), a=t(v+vec2(uD.x,0.)), b=t(v-vec2(uD.x,0.)), e=t(v+vec2
     for (let i = 0; i < 2; i++) { this.pass('flou', S2, { uT: S }, P => gl.uniform2f(P.uD, (1 + i) / gw, 0)); this.pass('flou', S, { uT: S2 }, P => gl.uniform2f(P.uD, 0, (1 + i) / gh)); }
     const I = this.tex('I', w >> 2, h >> 2, 'f16'); this.pass('lampes', I, { uG: G }, P => { gv(P); const n = Math.min(12, lamps.length); gl.uniform1i(P.uC, n); if (n) { gl.uniform4fv(P['uP[0]'], lamps.flatMap(l => l.p)); gl.uniform4fv(P['uK[0]'], lamps.flatMap(l => l.k)); } });
     const B = this.tex('B', w >> 2, h >> 2, 'rgba8'); this.pass('air', B, { uS: S, uZ: noise }, P => { V(P); gl.uniform3f(P.uL, ...L); gl.uniform1f(P.uTime, R.clock); });
-    const H = this.tex('H', w, h, 'f16'); this.pass('pose', H, { uA: this.T.A, uG: G, uS: S, uR: R.lit, uZ: noise, uB: B, uI: I, uM: this.T.M, uE: this.ciel(R, sun) }, P => { gv(P); gl.uniform1f(P.uRf, Q.a > 4 ? 1 : 0); gl.uniform3f(P.uL, ...L); gl.uniform3f(P.uSun, ...this.uSun); gl.uniform3f(P.uSky, ...this.uSky); gl.uniform3f(P.uGold, ...this.uGold); gl.uniform1f(P.uTime, R.clock); gl.uniform1f(P.uCl, .34 * (1 - sun.night * .6)); gl.uniform1f(P.uN, sun.night); });
+    const H = this.tex('H', w, h, 'f16'); this.pass('pose', H, { uA: this.T.A, uG: G, uS: S, uR: R.lit, uZ: noise, uB: B, uI: I, uM: this.T.M, uE: this.ciel(R, sun), uRm: R.ground.tH }, P => { gv(P); gl.uniform2f(P.uRe, R.ground.map.c, R.ground.map.c); gl.uniform1f(P.uRf, Q.a > 4 ? 1 : 0); gl.uniform3f(P.uL, ...L); gl.uniform3f(P.uSun, ...this.uSun); gl.uniform3f(P.uSky, ...this.uSky); gl.uniform3f(P.uGold, ...this.uGold); gl.uniform1f(P.uTime, R.clock); gl.uniform1f(P.uCl, .34 * (1 - sun.night * .6)); gl.uniform1f(P.uN, sun.night); });
     gl.enable(gl.BLEND);
   }
   end(w, h, night) {
